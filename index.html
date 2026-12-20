@@ -1,0 +1,3613 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Media pembelajaran interaktif materi Peluang untuk kelas 9 SMP (Kurikulum Merdeka Fase D): ruang sampel, simulasi, peluang teoretik, dan kuis." />
+<link rel="icon" href="data:," />
+<title>Media Interaktif Peluang Kelas 9</title>
+<script>
+/* Tema awal ditentukan SEBELUM CSS digambar agar tidak berkedip:
+   pilihan tersimpan murid menang; bila belum ada pilihan, ikuti
+   preferensi terang/gelap perangkat. Kunci ini harus sama dengan
+   KUNCI_TEMA di script utama di akhir file. */
+(function(){
+  var tema = null;
+  try { tema = window.localStorage.getItem("media-peluang-kelas9-tema-v1"); }
+  catch (e) { tema = null; }
+  if (tema !== "gelap" && tema !== "terang"){
+    tema = (window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches)
+      ? "gelap" : "terang";
+  }
+  document.documentElement.setAttribute("data-tema", tema);
+  document.documentElement.style.colorScheme =
+    tema === "gelap" ? "dark" : "light";
+})();
+</script>
+<!--
+  ============================================================
+  ATURAN TUGAS PELATIHAN: media ini harus tetap SATU file HTML.
+  Seluruh CSS ada di blok style di bawah dan seluruh JavaScript
+  ada di blok script di akhir file. Jangan pisahkan menjadi
+  file css/js terpisah dan jangan tambahkan aset/font dari luar,
+  supaya file ini tetap bisa dibuka langsung (termasuk offline).
+  Notasi matematika ditulis setara LaTeX (pecahan bertumpuk,
+  variabel miring, himpunan) tetapi dirender murni dengan HTML/CSS
+  di dalam file ini — tanpa MathJax/KaTeX dan tanpa CDN — supaya
+  aturan satu file dan pemakaian offline tetap terpenuhi.
+
+  PETA TEKNIS FILE INI (agar pengembangan berikutnya tidak konflik)
+  - CSS: variabel warna di :root -> komponen -> responsif -> cetak.
+         Warna hanya didefinisikan sebagai variabel: :root untuk
+         terang, :root[data-tema="gelap"] untuk gelap, ditambah
+         varian body.mode-proyektor (terang & gelap) yang bisa
+         digabung dengan tema. Komponen tidak menulis warna
+         mentah sendiri, jadi seluruh tampilan ikut berpindah tema.
+  - HTML: lima <section class="bagian">, satu aktif pada satu waktu.
+          Tidak ada style inline; semua tampilan dari kelas CSS.
+  - JS: satu IIFE "use strict" dengan urutan tetap:
+        1) utilitas, 2) data percobaan, 3) pembuat gambar benda,
+        4) keadaan (state) tunggal + cache DOM, 5) navigasi,
+        6) ruang sampel, 7) simulasi, 8) grafik & frekuensi harapan,
+        9) kuis, 10) inisialisasi + uji mandiri.
+        KONFIGURASI_GURU di awal script adalah satu-satunya tempat
+        mengubah komposisi bola dan soal/kunci/pembahasan kuis.
+        Progres murid disimpan di localStorage perangkat (satu
+        kunci), dengan validasi penuh saat dipulihkan. Urutan hasil
+        tiap percobaan simulasi dicatat sebagai "jejak" untuk grafik
+        konvergensi; progres lama tanpa jejak tetap diterima dan
+        garisnya dimulai dari jumlah akhir yang tersimpan.
+        Paket finishing: layar penuh, cetak ringkasan (bagian cetak
+        khusus yang diisi dari data murid), heatmap jumlah dua dadu,
+        penanda aman buta warna (label, arsir, garis putus-putus,
+        centang/silang — bukan warna saja), dan layar ringkasan
+        akhir (bagian 6, di luar lima menu utama).
+        Mode gelap: tombol pengalih di bilah alat; pilihan murid
+        disimpan di localStorage dengan kunci TERPISAH dari progres
+        (menghapus progres tidak menghapus pilihan tema, dan
+        mengganti tema tidak menyentuh progres). Skrip kecil di
+        <head> menentukan tema awal sebelum halaman digambar —
+        pilihan tersimpan, atau preferensi sistem bila belum ada
+        pilihan — supaya tidak ada kedipan tema. Hasil cetak kertas
+        selalu terang/hemat tinta walaupun layar sedang gelap.
+        Adaptasi referensi (ditulis ulang sendiri): grafik garis
+        konvergensi frekuensi relatif, diagram pohon sebagai
+        representasi kedua ruang sampel dua tahap, histogram jumlah
+        dua dadu, dan refleksi Predict-Observe-Explain.
+        Data adalah satu-satunya sumber kebenaran: peluang, pecahan,
+        dan bobot acak semua diturunkan dari tabel data yang sama.
+  ============================================================
+-->
+<style>
+  /* Tema terang (bawaan). Seluruh warna komponen berasal dari
+     variabel ini dan pasangan gelapnya di bawah. */
+  :root{
+    color-scheme:light;
+    --bg:#f2f6f5; --card:#ffffff; --ink:#17312e; --muted:#49625d;
+    --line:#c7dbd6; --primary:#0b6b5f; --primary-kuat:#0b6b5f; --primary-kuat-hover:#084f46;
+    --primary-soft:#e0f0ec; --empirik:#0b6b5f;
+    --amber:#f2a900; --amber-soft:#fdf0d3; --amber-garis:#b96a00; --amber-arsir:#b96a00;
+    --green:#147a43; --green-kuat:#147a43; --green-soft:#dff2e5;
+    --red:#c93434; --red-kuat:#c93434; --red-soft:#fbe3e3; --teal:#0b6b5f;
+    --bola-merah:#d23b3b; --bola-biru:#2f6fd6; --bola-kuning:#e9a800;
+    --chip-merah-bg:#f6d5d5; --chip-merah-teks:#8c1f1f;
+    --chip-biru-bg:#d5e4f8; --chip-biru-teks:#1c4d96;
+    --chip-kuning-bg:#fbeecb; --chip-kuning-teks:#7a5600;
+    --titik-biru-garis:#123a73; --titik-kuning-garis:#7a5600;
+    --panas-1:rgba(11,107,95,.10); --panas-2:rgba(11,107,95,.20);
+    --panas-3:rgba(11,107,95,.30); --panas-4:rgba(11,107,95,.40);
+    --panas-5:rgba(11,107,95,.50); --panas-6:rgba(11,107,95,.60);
+    --shadow:0 1px 4px rgba(23,49,46,.06),0 10px 28px rgba(23,49,46,.05);
+  }
+  /* Tema gelap: aktif bila data-tema="gelap" pada <html> (dipilih
+     murid lewat tombol Mode gelap, atau mengikuti perangkat).
+     Batang/garis empirik dibuat lebih terang agar tetap jelas di
+     atas kartu gelap; arsir teoretik dibuat lebih gelap dari amber
+     agar pola diagonalnya tetap terlihat (aman buta warna). */
+  :root[data-tema="gelap"]{
+    color-scheme:dark;
+    --bg:#0d1a18; --card:#162824; --ink:#eef6f4; --muted:#a9c2bc;
+    --line:#2b4540; --primary:#5fd0bd; --primary-kuat:#0f766e; --primary-kuat-hover:#0b6b5f;
+    --primary-soft:#173b35; --empirik:#2fc4ab;
+    --amber:#f5b93e; --amber-soft:#3d3013; --amber-garis:#f5b93e; --amber-arsir:#8a5a00;
+    --green:#4cc983; --green-kuat:#147a43; --green-soft:#173a28;
+    --red:#f08080; --red-kuat:#c93434; --red-soft:#422222; --teal:#5fd0bd;
+    --chip-merah-bg:#4a2424; --chip-merah-teks:#f3b8b8;
+    --chip-biru-bg:#223c63; --chip-biru-teks:#bcd6f8;
+    --chip-kuning-bg:#4a3a12; --chip-kuning-teks:#f5dd9d;
+    --titik-biru-garis:#9cc2f5; --titik-kuning-garis:#f5dd9d;
+    --panas-1:rgba(95,208,189,.07); --panas-2:rgba(95,208,189,.14);
+    --panas-3:rgba(95,208,189,.21); --panas-4:rgba(95,208,189,.28);
+    --panas-5:rgba(95,208,189,.35); --panas-6:rgba(95,208,189,.42);
+    --shadow:0 2px 10px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth;overflow-x:clip}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    font-size:19px; line-height:1.55;
+    overflow-x:clip;
+    padding-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    transition:background-color .25s ease,color .25s ease;
+  }
+  button{font-family:inherit;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  button:focus-visible,input:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+  /* Judul/soal yang difokuskan program (tabindex="-1") bukan kontrol,
+     jadi tidak perlu cincin fokus. */
+  [tabindex="-1"]:focus{outline:none}
+  .sembunyi{display:none!important}
+  .tanpa-margin{margin:0}
+  .jarak-atas{margin-top:16px}
+  .jarak-atas-10{margin-top:10px}
+  .jarak-atas-20{margin-top:20px}
+
+  /* ---------- Navigasi ---------- */
+  .navwrap{
+    position:sticky; top:0; z-index:20; background:var(--bg);
+    border-bottom:2px solid var(--line);
+    transition:background-color .25s ease,border-color .25s ease;
+    padding:10px max(12px,env(safe-area-inset-right,0px)) 8px max(12px,env(safe-area-inset-left,0px));
+  }
+  nav.menu{
+    max-width:1120px;margin:0 auto;display:grid;
+    grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;
+  }
+  nav.menu button{
+    min-width:0; min-height:58px; padding:8px 10px; border-radius:14px;
+    border:2px solid var(--line); background:var(--card); color:var(--ink);
+    font-size:17px; font-weight:700; line-height:1.25;
+    display:flex;align-items:center;justify-content:center;gap:8px;
+    transition:background .2s ease,border-color .2s ease,color .2s ease;
+  }
+  nav.menu button .ikon-menu{width:22px;height:22px;flex:none;color:var(--primary)}
+  nav.menu button .label-menu{min-width:0}
+  nav.menu button .no{
+    display:inline-flex;align-items:center;justify-content:center;
+    width:26px;height:26px;border-radius:50%;flex:none;
+    background:var(--primary-soft);color:var(--primary);font-size:15px;
+  }
+  nav.menu button[aria-current="page"]{background:var(--primary-kuat);border-color:var(--primary-kuat);color:#fff}
+  nav.menu button[aria-current="page"] .no{background:rgba(255,255,255,.25);color:#fff}
+  nav.menu button[aria-current="page"] .ikon-menu{color:#ffd166}
+  .progress{max-width:1120px;margin:8px auto 2px;display:flex;align-items:center;gap:12px}
+  .progress .track{flex:1;height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+  .progress .fill{height:100%;background:var(--amber);border-radius:99px;transition:width .3s ease}
+  .progress .label{font-size:15px;font-weight:700;color:var(--muted);white-space:nowrap}
+  #isi-progress,#kuis-progress{width:20%}
+  .progress-kuis{margin:0 0 20px}
+
+  main{max-width:1120px;margin:0 auto;padding:34px 16px 48px}
+  section.bagian{display:none}
+  section.bagian.aktif{display:block}
+  h1{font-size:clamp(46px,9vw,76px);line-height:1.05;margin:8px 0 6px;font-weight:800;letter-spacing:-.5px;color:var(--primary)}
+  h1::after{content:"";display:block;width:76px;height:7px;border-radius:99px;background:var(--amber);margin-top:14px}
+  h2{font-size:clamp(36px,6vw,48px);line-height:1.15;margin:4px 0 12px;font-weight:800}
+  h2::after{content:"";display:block;width:56px;height:6px;border-radius:99px;background:var(--amber);margin-top:10px}
+  h3{font-size:24px;margin:0 0 10px;font-weight:800}
+  p{margin:0 0 14px}
+  .sub{font-size:clamp(20px,3.4vw,26px);color:var(--muted);font-weight:600;margin-bottom:22px}
+  .sub-atas{margin-bottom:0}
+  .instruksi{font-size:20px;color:var(--muted);margin-bottom:24px}
+  .card{background:var(--card);border:1.5px solid var(--line);border-radius:20px;padding:28px;box-shadow:var(--shadow);margin-bottom:24px;transition:background-color .25s ease,border-color .25s ease}
+  .card.rumus{background:var(--primary-soft);border-color:var(--line);border-top:6px solid var(--amber)}
+  /* Notasi matematika setara LaTeX, dirender di dalam file ini:
+     huruf serif miring untuk variabel (P(A), n(A), n(S), S, A),
+     angka tegak, pecahan bertumpuk dengan garis pecahan, dan
+     himpunan berkurung kurawal. Font serif memakai font bawaan
+     perangkat, jadi tetap tampil sama saat offline. */
+  .m,.notasi,.himpunan,.frac,.rumus-besar{
+    font-family:"Latin Modern Math","STIX Two Math","Cambria Math","Times New Roman",Times,serif;
+  }
+  .m{font-style:italic;font-weight:600;white-space:nowrap}
+  .m.rm,.m .rm{font-style:normal}
+  .m .op{font-style:normal;padding:0 .14em}
+  .notasi{font-style:normal;white-space:nowrap}
+  .rumus-besar{font-size:clamp(26px,5vw,38px);font-weight:700;text-align:center;margin:10px 0;line-height:1.3;color:var(--primary)}
+  .frac{display:inline-block;vertical-align:middle;text-align:center;margin:0 4px;font-style:italic;font-weight:600}
+  .frac .atas{display:block;padding:0 .32em;border-bottom:max(2px,.06em) solid currentColor;line-height:1.18}
+  .frac .bawah{display:block;padding:0 .32em;line-height:1.18}
+  .frac-kecil{font-size:.92em;margin:0 .1em}
+  .frac-kata{font-style:normal;font-size:.94em}
+  .catatan .frac-kecil,.kotak-hasil .frac-kecil{font-size:1em}
+  .opsi button .frac-kecil{font-size:1em}
+  .catatan{color:var(--muted);font-size:17px}
+  .catatan-panggung{margin-top:14px}
+  .catatan-rumus{margin-top:10px}
+  .catatan-simulasi{margin-top:12px}
+  .catatan-harapan{margin-top:14px;margin-bottom:0}
+  .tengah{text-align:center}
+
+  .btn{
+    min-height:60px;padding:14px 30px;border-radius:14px;border:2px solid var(--primary-kuat);
+    background:var(--primary-kuat);color:#fff;font-size:20px;font-weight:800;line-height:1.25;
+    transition:background .2s ease,transform .15s ease;
+  }
+  .btn:hover{background:var(--primary-kuat-hover);transform:translateY(-1px)}
+  .btn:active{transform:translateY(0)}
+  .btn.sekunder{background:var(--card);color:var(--primary)}
+  .btn.sekunder:hover{background:var(--primary-soft)}
+  .btn.besar{min-height:76px;padding:18px 56px;font-size:28px;border-radius:18px;letter-spacing:1px;background:var(--amber);border-color:#c98a00;color:#3a2a00}
+  .btn.besar:hover{background:#f7b733}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  .baris-tombol{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .baris-tombol.tengah{justify-content:center}
+  .baris-simulasi{margin-bottom:20px}
+
+  .tabs{display:grid;gap:10px;margin-bottom:20px}
+  .tabs-rs{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .tabs-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .tabs button{
+    min-width:0;min-height:64px;padding:12px 14px;border-radius:14px;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-size:20px;font-weight:800;line-height:1.25;
+    transition:background .2s ease,border-color .2s ease,color .2s ease;
+  }
+  .tabs button[aria-pressed="true"]{background:var(--primary-kuat);border-color:var(--primary-kuat);color:#fff}
+  .label-kejadian{margin-top:14px}
+  .pilihan-kejadian{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+  .pilihan-kejadian button{
+    min-height:56px;padding:10px 20px;border-radius:99px;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-size:18px;font-weight:700;
+    transition:background .2s ease,border-color .2s ease,color .2s ease;
+  }
+  .pilihan-kejadian button[aria-pressed="true"]{background:var(--amber);border-color:#c98a00;color:#3a2a00;font-weight:800}
+
+  /* ---------- Benda percobaan ---------- */
+  .deret-benda{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;padding:10px 0}
+  .benda{display:flex;flex-direction:column;align-items:center;gap:8px;transition:opacity .3s ease,transform .3s ease,background .3s ease,border-color .3s ease}
+  .benda .nama{font-size:17px;font-weight:700;color:var(--muted)}
+  .benda.redup{opacity:.22}
+  .benda.sorot{transform:translateY(-6px)}
+  .benda.sorot .nama{color:var(--ink)}
+  .dadu{
+    width:92px;height:92px;border-radius:18px;border:3px solid #22354d;
+    background:linear-gradient(145deg,#ffffff 0%,#f4f7fa 55%,#e2eaf1 100%);
+    display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+    padding:14px;box-shadow:var(--shadow),inset 0 2px 3px rgba(255,255,255,.9),inset 0 -3px 5px rgba(34,53,77,.14);
+    transition:box-shadow .3s ease,border-color .3s ease;
+  }
+  .dadu .titik{width:18px;height:18px;border-radius:50%;place-self:center;visibility:hidden;
+    background:radial-gradient(circle at 35% 30%,#46586e 0%,#22354d 70%);
+    box-shadow:inset 0 2px 3px rgba(0,0,0,.45)}
+  .dadu .titik.on{visibility:visible}
+  .benda.sorot .dadu{border-color:var(--amber);box-shadow:0 0 0 4px var(--amber-soft)}
+  .koin{
+    position:relative;
+    width:92px;height:92px;border-radius:50%;border:4px solid #c78f06;
+    background:radial-gradient(circle at 32% 26%,#ffe9a8 0%,#f7c948 45%,#e3a008 100%);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;color:#5c4300;
+    box-shadow:var(--shadow),inset 0 -4px 7px rgba(140,95,0,.35);
+    transition:box-shadow .3s ease;
+  }
+  .koin::before{
+    content:"";position:absolute;inset:7px;border-radius:50%;
+    border:2px dashed rgba(140,95,0,.55);pointer-events:none;
+  }
+  .koin .huruf{position:relative;z-index:1;font-size:36px;font-weight:800;line-height:1}
+  .koin .kata{position:relative;z-index:1;font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+  .benda.sorot .koin{box-shadow:0 0 0 5px var(--amber-soft)}
+  .bola{
+    width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:26px;font-weight:800;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35);
+    box-shadow:var(--shadow),inset 0 -6px 10px rgba(0,0,0,.22);
+    border:3px solid rgba(0,0,0,.18);
+    transition:box-shadow .3s ease;
+  }
+  .bola.merah{background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.9) 0%,rgba(255,255,255,.28) 16%,rgba(255,255,255,0) 42%),var(--bola-merah)}
+  .bola.biru{background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.9) 0%,rgba(255,255,255,.28) 16%,rgba(255,255,255,0) 42%),var(--bola-biru)}
+  .bola.kuning{background:radial-gradient(circle at 32% 26%,rgba(255,255,255,.95) 0%,rgba(255,255,255,.35) 16%,rgba(255,255,255,0) 42%),var(--bola-kuning);color:#4a3500;text-shadow:none}
+  .benda.sorot .bola{box-shadow:0 0 0 5px var(--amber-soft)}
+  .pasangan{display:flex;gap:8px}
+  .pasangan .koin{width:74px;height:74px}
+  .pasangan .koin .huruf{font-size:28px}
+  /* Tabel ruang sampel dua dadu & dadu-koin */
+  .tabel-rs{width:100%}
+  .grid-rs{display:grid;gap:8px}
+  .grid-dadu2,.grid-dadu-koin{grid-template-columns:56px repeat(6,minmax(0,1fr))}
+  .kepala-sel{
+    display:flex;align-items:center;justify-content:center;text-align:center;
+    font-weight:800;color:var(--muted);font-size:17px;line-height:1.2;
+  }
+  .kepala-sel.sudut{font-size:13px}
+  .sel-rs{gap:6px;padding:10px 4px;border:2px solid var(--line);border-radius:12px;background:var(--bg)}
+  .sel-rs.sorot{border-color:var(--amber);background:var(--amber-soft);transform:none}
+  .sel-rs .nama{font-size:16px}
+  .sel-rs .jumlah{font-size:14px;font-weight:700;color:var(--muted);margin-top:-4px}
+  .pasangan-dadu,.pasangan-dadu-koin{display:flex;gap:6px;align-items:center;justify-content:center}
+  .dadu.kecil{width:46px;height:46px;padding:7px;border-width:2px;border-radius:10px;flex:none}
+  .dadu.kecil .titik{width:9px;height:9px}
+  .koin.kecil{width:46px;height:46px;border-width:3px;flex:none}
+  .koin.kecil::before{inset:4px;border-width:1.5px}
+  .koin.kecil .huruf{font-size:20px}
+  .koin.kecil .kata{font-size:8px;letter-spacing:.5px}
+  .sel-rs.sorot .dadu,.sel-rs.sorot .koin{box-shadow:none}
+  .kotak-hasil{
+    background:var(--primary-soft);border-radius:14px;padding:18px 22px;margin-top:16px;
+    font-size:21px;line-height:1.6;
+  }
+  .kotak-hasil b{font-weight:800}
+  .himpunan{font-weight:700;overflow-wrap:break-word}
+
+  /* ---------- Pengantar ---------- */
+  .tujuan{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+  .tujuan li{display:flex;gap:16px;align-items:flex-start;font-size:21px;font-weight:600}
+  .tujuan .nomor{
+    flex:none;width:44px;height:44px;border-radius:50%;background:var(--primary-kuat);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:800;margin-top:2px;
+  }
+  .panggung{
+    display:flex;flex-wrap:wrap;gap:34px;justify-content:center;align-items:center;
+    padding:26px 10px 8px;
+  }
+  .panggung .grup{display:flex;flex-direction:column;align-items:center;gap:10px}
+  .panggung .grup .label{font-size:17px;font-weight:700;color:var(--muted)}
+  .panggung .jajar{display:flex;gap:10px;align-items:center}
+
+  /* ---------- Simulasi ---------- */
+  .hasil-terakhir{display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:center;text-align:center}
+  .hasil-terakhir .visual{min-height:120px;display:flex;align-items:center;justify-content:center;min-width:120px}
+  .hasil-terakhir .teks{font-size:24px;font-weight:700;max-width:520px}
+  .total-besar{font-size:clamp(34px,6vw,48px);font-weight:800;line-height:1.1}
+  @keyframes lempar-dadu{
+    0%{transform:translateY(-14px) rotate(-16deg) scale(.92);opacity:.4}
+    60%{transform:translateY(2px) rotate(5deg) scale(1.02);opacity:1}
+    100%{transform:translateY(0) rotate(0) scale(1);opacity:1}
+  }
+  @keyframes lempar-koin{
+    0%{transform:translateY(-14px) rotateY(0) scale(.95);opacity:.4}
+    55%{transform:translateY(-4px) rotateY(180deg) scale(1.02);opacity:1}
+    100%{transform:translateY(0) rotateY(360deg) scale(1);opacity:1}
+  }
+  @keyframes ambil-bola{
+    0%{transform:translateY(-16px) rotate(-24deg) scale(.92);opacity:.4}
+    60%{transform:translateY(2px) rotate(8deg) scale(1.03);opacity:1}
+    100%{transform:translateY(0) rotate(0) scale(1);opacity:1}
+  }
+  .dadu.pop{animation:lempar-dadu .38s ease-out}
+  .koin.pop{animation:lempar-koin .38s ease-out}
+  .bola.pop{animation:ambil-bola .38s ease-out}
+  .label-riwayat{margin:18px 0 0;text-align:center;font-weight:700}
+  .label-riwayat[hidden]{display:none}
+  .riwayat{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin-top:8px}
+  .riwayat span{
+    min-width:40px;height:40px;padding:0 8px;border-radius:10px;background:var(--primary-soft);
+    display:inline-flex;align-items:center;justify-content:center;font-weight:800;font-size:17px;
+  }
+  .riwayat span.merah{background:var(--chip-merah-bg);color:var(--chip-merah-teks)}
+  .riwayat span.biru{background:var(--chip-biru-bg);color:var(--chip-biru-teks)}
+  .riwayat span.kuning{background:var(--chip-kuning-bg);color:var(--chip-kuning-teks)}
+  table{width:100%;border-collapse:collapse;font-size:20px}
+  caption{text-align:left;font-weight:800;font-size:22px;padding-bottom:12px}
+  th,td{padding:13px 12px;border-bottom:2px solid var(--line);text-align:center}
+  th{background:var(--primary-soft);font-size:17px;line-height:1.3}
+  th:first-child{border-radius:12px 0 0 0}th:last-child{border-radius:0 12px 0 0}
+  td:first-child,th:first-child{text-align:left;font-weight:700}
+  td:first-child{white-space:nowrap}
+  tr.total td{font-weight:800;border-top:3px solid var(--primary);border-bottom:none;background:var(--primary-soft)}
+  .titik-warna{display:inline-block;width:20px;height:20px;border-radius:50%;vertical-align:-3px;margin-right:9px;border:2px solid rgba(0,0,0,.2)}
+  .titik-warna.merah{background:var(--bola-merah)}
+  .titik-warna.biru{background:var(--bola-biru)}
+  .titik-warna.kuning{background:var(--bola-kuning)}
+
+  /* ---------- Grafik ---------- */
+  .legenda{display:flex;flex-wrap:wrap;gap:22px;font-size:18px;font-weight:700;margin-bottom:18px}
+  .legenda .kotak{display:inline-block;width:26px;height:18px;border-radius:5px;vertical-align:-2px;margin-right:9px}
+  .kotak.empirik{background:var(--empirik)} .kotak.teoretik{background:var(--amber)}
+  .grup-grafik{margin-bottom:24px}
+  .grup-grafik .judul-hasil{font-size:21px;font-weight:800;margin-bottom:8px}
+  .baris-batang{display:grid;grid-template-columns:118px 1fr 118px;align-items:center;gap:12px;margin-bottom:7px}
+  .baris-batang .label-batang{font-size:16px;font-weight:700;color:var(--muted);text-align:right}
+  .baris-batang .jalur{height:30px;background:var(--bg);border-radius:8px;overflow:hidden}
+  .baris-batang .batang{height:100%;border-radius:8px;min-width:0;transform-origin:left center;animation:batang-tumbuh .45s ease-out}
+  @keyframes batang-tumbuh{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  .batang.empirik{background:var(--empirik)} .batang.teoretik{background:var(--amber)}
+  .baris-batang .nilai{font-size:19px;font-weight:800}
+  input[type="number"]{
+    width:130px;min-height:60px;padding:10px 14px;border-radius:12px;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-family:inherit;font-size:22px;font-weight:800;text-align:center;
+  }
+  .baris-input{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:20px;font-weight:700;margin-bottom:18px}
+
+  /* ---------- Kuis ---------- */
+  .posisi-soal{font-weight:800}
+  .soal{font-size:clamp(24px,4.6vw,32px);font-weight:800;line-height:1.35;margin-bottom:22px}
+  .opsi{display:grid;gap:12px}
+  .opsi button{
+    min-height:68px;padding:14px 20px;border-radius:14px;text-align:left;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-size:23px;font-weight:700;display:flex;gap:16px;align-items:center;
+  }
+  .opsi button .huruf-opsi{
+    flex:none;width:44px;height:44px;border-radius:50%;background:var(--primary-soft);color:var(--primary);
+    display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;
+  }
+  .opsi button:not(:disabled):hover{border-color:var(--primary)}
+  .opsi button.benar{background:var(--green-soft);border-color:var(--green)}
+  .opsi button.benar .huruf-opsi{background:var(--green-kuat);color:#fff}
+  .opsi button.salah{background:var(--red-soft);border-color:var(--red)}
+  .opsi button.salah .huruf-opsi{background:var(--red-kuat);color:#fff}
+  .opsi button:disabled{cursor:default;color:var(--ink)}
+  .umpan-balik{border-radius:14px;padding:18px 22px;margin-top:20px;font-size:20px;line-height:1.6}
+  .umpan-balik.benar{background:var(--green-soft);border:2px solid var(--green)}
+  .umpan-balik.salah{background:var(--red-soft);border:2px solid var(--red)}
+  .umpan-balik .judul-umpan{font-size:24px;font-weight:800;margin-bottom:6px}
+  .opsi button .tanda-opsi{margin-left:auto;flex:none;font-size:28px;font-weight:800;line-height:1}
+  .opsi button.benar .tanda-opsi{color:var(--green)}
+  .opsi button.salah .tanda-opsi{color:var(--red)}
+  .lingkaran-skor{position:relative;width:196px;height:196px;margin:14px auto 6px}
+  .lingkaran-skor svg{width:100%;height:100%;transform:rotate(-90deg)}
+  .lingkaran-skor circle{fill:none;stroke-width:13}
+  .lingkaran-skor .jalur-lingkaran{stroke:var(--line)}
+  .lingkaran-skor .isi-lingkaran{
+    stroke:var(--primary);stroke-linecap:round;
+    stroke-dasharray:339.292;stroke-dashoffset:339.292;
+    transition:stroke-dashoffset .7s ease;
+  }
+  .skor-besar{
+    position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    font-size:56px;font-weight:800;line-height:1;color:var(--primary);
+  }
+  .pesan-skor{font-size:22px;font-weight:700}
+  .jarak-skor{margin:18px 0 26px}
+  .ulasan{list-style:none;margin:0;padding:0;display:grid;gap:12px;text-align:left}
+  .ulasan li{border:2px solid var(--line);border-radius:14px;padding:16px 20px;font-size:18px}
+  .ulasan .tanda{font-weight:800}
+  .ulasan .tanda.benar{color:var(--green)} .ulasan .tanda.salah{color:var(--red)}
+
+  /* ---------- Navigasi bawah ---------- */
+  .nav-bawah{
+    display:flex;justify-content:space-between;gap:14px;margin-top:8px;
+  }
+  .nav-bawah .btn{min-height:68px;font-size:21px}
+
+  /* ---------- Responsif: desktop besar / papan interaktif ---------- */
+  @media (min-width:1440px){
+    body{font-size:20px}
+    nav.menu,.progress{max-width:1240px}
+    main{max-width:1240px;padding:32px 24px 48px}
+    nav.menu button{min-height:62px;font-size:18px}
+    .card{padding:30px}
+    .tabs button{min-height:70px;font-size:21px}
+    .dadu,.koin{width:102px;height:102px}
+    .dadu{padding:16px}.dadu .titik{width:20px;height:20px}
+    .koin .huruf{font-size:40px}
+    .pasangan .koin{width:84px;height:84px}
+    .bola{width:80px;height:80px;font-size:29px}
+    .panggung{gap:44px}
+  }
+
+  /* Pilihan kuis dua kolom bila ruang cukup (tablet landscape & desktop) */
+  @media (min-width:900px){
+    .opsi{grid-template-columns:1fr 1fr}
+  }
+
+  /* ---------- Responsif: tablet (potret & landscape) ---------- */
+  @media (max-width:1024px){
+    main{padding:22px 20px 40px}
+    nav.menu button{font-size:15px;padding:8px 6px}
+    nav.menu button .no{width:24px;height:24px;font-size:14px}
+    nav.menu button .ikon-menu{width:19px;height:19px}
+    nav.menu{gap:6px}
+    nav.menu button{gap:6px;padding:8px 4px}
+    .card{padding:22px}
+    /* Lima tab ruang sampel: 3 di baris atas, 2 di baris bawah */
+    .tabs-rs{grid-template-columns:repeat(6,minmax(0,1fr))}
+    .tabs-rs button{grid-column:span 2}
+    .tabs-rs button:nth-child(4),.tabs-rs button:nth-child(5){grid-column:span 3}
+    .tabs button{font-size:18px;min-height:62px;padding:10px 10px}
+    .panggung{gap:26px}
+    .deret-benda{gap:13px}
+    .hasil-terakhir{gap:18px}
+    table{font-size:18px}
+    th,td{padding:12px 8px}
+    .baris-batang{grid-template-columns:104px 1fr 112px}
+    .grid-dadu2,.grid-dadu-koin{grid-template-columns:48px repeat(6,minmax(0,1fr));gap:7px}
+    .dadu.kecil{width:40px;height:40px;padding:6px}
+    .dadu.kecil .titik{width:7px;height:7px}
+    .koin.kecil{width:40px;height:40px}
+    .koin.kecil .huruf{font-size:19px}
+    .koin.kecil .kata{display:none}
+    .sel-rs .nama{font-size:15px}
+    .sel-rs .jumlah{font-size:13px}
+  }
+  @media (max-width:820px){
+    .dadu,.koin{width:84px;height:84px}
+    .dadu{padding:12px}.dadu .titik{width:16px;height:16px}
+    .koin .huruf{font-size:33px}
+    .pasangan .koin{width:68px;height:68px}.pasangan .koin .huruf{font-size:26px}
+    .bola{width:66px;height:66px;font-size:24px}
+    .grid-dadu2,.grid-dadu-koin{grid-template-columns:40px repeat(6,minmax(0,1fr));gap:6px}
+    .dadu.kecil,.koin.kecil{width:32px;height:32px}
+    .dadu.kecil{padding:5px;border-radius:8px}
+    .dadu.kecil .titik{width:6px;height:6px}
+    .koin.kecil .huruf{font-size:16px}
+    .sel-rs{padding:8px 3px}
+    .sel-rs .nama{font-size:14px}
+    .sel-rs .jumlah{font-size:12px}
+  }
+
+  /* ---------- Responsif: mobile ---------- */
+  @media (max-width:640px){
+    body{font-size:18px}
+    main{padding:18px max(12px,env(safe-area-inset-right,0px)) 34px max(12px,env(safe-area-inset-left,0px))}
+    .card{padding:18px 16px;border-radius:16px;margin-bottom:16px}
+    /* Menu tetap satu baris: nomor di atas, label di bawah */
+    .navwrap{padding-top:8px}
+    nav.menu{gap:5px}
+    nav.menu button{
+      flex-direction:row;flex-wrap:wrap;align-content:center;column-gap:5px;row-gap:3px;
+      min-height:64px;padding:6px 2px;border-radius:12px;
+      font-size:11.5px;line-height:1.15;
+    }
+    nav.menu button .no{width:21px;height:21px;font-size:12.5px}
+    nav.menu button .ikon-menu{width:17px;height:17px}
+    nav.menu button .label-menu{flex-basis:100%;text-align:center}
+    .progress{margin-top:7px;gap:9px}
+    .progress .label{font-size:13px}
+    .progress .track{height:6px}
+    h2{font-size:31px}
+    h3{font-size:22px}
+    .sub{font-size:20px}
+    .instruksi{font-size:18px;margin-bottom:16px}
+    .catatan{font-size:16px}
+    .panggung{gap:20px;padding:16px 0 4px}
+    .panggung .grup .label{font-size:15px;text-align:center}
+    .tujuan li{font-size:19px;gap:12px}
+    .tujuan .nomor{width:38px;height:38px;font-size:19px}
+    /* Tab ruang sampel: 2 kolom, tab terakhir selebar penuh */
+    .tabs{gap:8px;margin-bottom:16px}
+    .tabs-rs{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .tabs-rs button,.tabs-rs button:nth-child(4){grid-column:span 1}
+    .tabs-rs button:nth-child(5){grid-column:span 2}
+    .tabs button{font-size:16px;min-height:58px;padding:9px 8px;border-radius:12px}
+    .tabs-3 button{font-size:15px;padding:9px 4px}
+    .pilihan-kejadian{gap:8px}
+    .pilihan-kejadian button{flex:1 1 44%;min-height:56px;padding:9px 12px;font-size:16.5px}
+    .dadu,.koin{width:74px;height:74px}
+    .dadu{padding:11px;border-radius:15px}
+    .dadu .titik{width:14px;height:14px}
+    .koin .huruf{font-size:29px}
+    .koin .kata{font-size:11px}
+    .pasangan .koin{width:60px;height:60px}.pasangan .koin .huruf{font-size:23px}
+    .bola{width:58px;height:58px;font-size:21px}
+    .benda .nama{font-size:15px}
+    .deret-benda{gap:12px}
+    .grid-dadu2,.grid-dadu-koin{grid-template-columns:32px repeat(6,minmax(0,1fr));gap:5px}
+    .kepala-sel{font-size:14px}.kepala-sel.sudut{font-size:10px}
+    .sel-rs{padding:7px 2px;gap:4px;border-radius:9px}
+    .sel-rs .nama{font-size:12px}
+    .sel-rs .jumlah{font-size:11px}
+    .pasangan-dadu,.pasangan-dadu-koin{gap:4px}
+    .dadu.kecil,.koin.kecil{width:28px;height:28px}
+    .dadu.kecil{padding:4px;border-radius:7px}
+    .dadu.kecil .titik{width:5px;height:5px}
+    .koin.kecil{border-width:2px}
+    .koin.kecil .huruf{font-size:14px}
+    .kotak-hasil{font-size:18px;padding:15px 16px}
+    .himpunan{overflow-wrap:anywhere}
+    .rumus-besar{font-size:25px}
+    .frac .atas,.frac .bawah{padding:0 .22em}
+    /* Simulasi: hasil di atas, total di bawahnya; tombol 2x2 */
+    .hasil-terakhir{flex-direction:column;gap:8px}
+    .hasil-terakhir .visual{min-height:96px;min-width:0}
+    .hasil-terakhir .teks{font-size:21px}
+    .tombol-simulasi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .tombol-simulasi .btn{min-height:62px;padding:12px 8px;font-size:19px}
+    .riwayat span{min-width:36px;height:36px;font-size:15px}
+    table{font-size:15.5px;table-layout:fixed}
+    caption{font-size:19px}
+    th,td{padding:11px 4px;overflow-wrap:break-word}
+    th{font-size:11.5px;hyphens:auto}
+    td:first-child{white-space:normal}
+    .tabel-simulasi th:nth-child(1){width:20%}
+    .tabel-simulasi th:nth-child(2){width:27%}
+    .tabel-simulasi th:nth-child(3){width:29%}
+    .tabel-simulasi th:nth-child(4){width:24%}
+    .tabel-harapan th:nth-child(1){width:32%}
+    .tabel-harapan th:nth-child(2){width:28%}
+    .tabel-harapan th:nth-child(3){width:40%}
+    .titik-warna{width:14px;height:14px;margin-right:6px}
+    /* Grafik: label dan nilai dipersempit agar batang tetap terbaca */
+    .legenda{flex-direction:column;gap:7px;font-size:16.5px;margin-bottom:14px}
+    .grup-grafik{margin-bottom:19px}
+    .grup-grafik .judul-hasil{font-size:19px}
+    .baris-batang{grid-template-columns:62px minmax(0,1fr) 88px;gap:8px}
+    .baris-batang .label-batang{font-size:13.5px}
+    .baris-batang .jalur{height:26px}
+    .baris-batang .nilai{font-size:14.5px}
+    .baris-input{font-size:18px;gap:10px}
+    .baris-input label{flex:1 1 100%}
+    input[type="number"]{width:112px;min-height:56px;font-size:20px}
+    .soal{font-size:24px}
+    .opsi button{min-height:62px;padding:12px 15px;font-size:21px;gap:13px}
+    .opsi button .huruf-opsi{width:40px;height:40px;font-size:19px}
+    .umpan-balik{font-size:18px;padding:15px 16px}
+    .ulasan li{padding:14px 15px;font-size:16.5px}
+    .btn{min-height:58px;padding:13px 20px;font-size:19px}
+    .lingkaran-skor{width:172px;height:172px}
+    .skor-besar{font-size:48px}
+    .btn.besar{padding:16px 24px;font-size:24px;width:100%}
+    .baris-tombol .btn{flex:1 1 42%}
+    .nav-bawah{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .nav-bawah .btn{min-height:64px;padding:12px 8px;font-size:16.5px}
+  }
+
+  /* Tabel ruang sampel sempit: pasangan dadu/koin ditumpuk vertikal */
+  @media (max-width:520px){
+    .pasangan-dadu,.pasangan-dadu-koin{flex-direction:column;gap:3px}
+    .dadu.kecil,.koin.kecil{width:30px;height:30px}
+    .koin.kecil .huruf{font-size:15px}
+  }
+
+  /* ---------- Responsif: mobile kecil ---------- */
+  @media (max-width:380px){
+    main{padding-left:10px;padding-right:10px}
+    .card{padding:16px 13px}
+    nav.menu{gap:4px}
+    nav.menu button{font-size:10.5px;min-height:58px}
+    .tabs button{font-size:15px}
+    .tabs-3 button{font-size:13.5px}
+    .pilihan-kejadian button{font-size:15.5px;padding:8px 9px}
+    .dadu,.koin{width:68px;height:68px}
+    .pasangan .koin{width:56px;height:56px}
+    .bola{width:54px;height:54px}
+    .grid-dadu2,.grid-dadu-koin{grid-template-columns:24px repeat(6,minmax(0,1fr));gap:4px}
+    .dadu.kecil,.koin.kecil{width:25px;height:25px}
+    .dadu.kecil{padding:3px}
+    .koin.kecil .huruf{font-size:13px}
+    .sel-rs .nama{font-size:11px}
+    table{font-size:14.5px}
+    th{font-size:10.5px}
+    .baris-batang{grid-template-columns:56px minmax(0,1fr) 80px;gap:7px}
+    .baris-batang .nilai{font-size:13.5px}
+    .nav-bawah .btn{font-size:15.5px}
+  }
+
+  /* ---------- Responsif: landscape layar pendek (HP miring) ---------- */
+  @media (orientation:landscape) and (max-height:500px){
+    .navwrap{padding-top:6px;padding-bottom:5px}
+    nav.menu button{
+      flex-direction:row;flex-wrap:nowrap;min-height:52px;padding:5px 8px;font-size:14px;
+    }
+    nav.menu button .no{width:22px;height:22px;font-size:13px}
+    nav.menu button .label-menu{flex-basis:auto;text-align:left}
+    .progress{margin-top:5px}
+    main{padding-top:16px}
+    h1{font-size:44px}
+    .panggung{padding-top:10px}
+  }
+
+
+  /* ---------- Bilah alat, misi, prediksi, mode proyektor ---------- */
+  .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+  button:focus-visible,input:focus-visible{outline:4px solid var(--amber);outline-offset:3px}
+  .bilah-alat{max-width:1120px;margin:8px auto 0;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .bilah-alat button{
+    min-height:48px;padding:9px 16px;border-radius:12px;border:2px solid var(--line);
+    background:var(--card);color:var(--ink);font-size:16px;font-weight:800;line-height:1.25;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  }
+  .bilah-alat .ikon-alat{width:20px;height:20px;flex:none}
+  .bilah-alat button[aria-pressed="true"]{background:var(--amber);border-color:#c98a00;color:#3a2a00}
+  .bilah-alat button.menunggu-konfirmasi{background:var(--red-soft);border-color:var(--red);color:var(--ink)}
+  .status-progres{font-size:15px;font-weight:700;color:var(--muted)}
+  nav.menu button .tanda-selesai{
+    display:none;align-items:center;justify-content:center;flex:none;
+    width:24px;height:24px;border-radius:50%;background:var(--green-kuat);color:#fff;
+    font-size:15px;font-weight:800;line-height:1;
+  }
+  nav.menu button.selesai .tanda-selesai{display:inline-flex}
+  .misi{
+    display:flex;gap:14px;align-items:flex-start;background:var(--amber-soft);
+    border:2px solid var(--amber);border-radius:16px;padding:16px 20px;margin:0 0 24px;
+    font-size:20px;font-weight:700;line-height:1.45;
+  }
+  .misi .label-misi{
+    flex:none;background:var(--amber);color:#3a2a00;border-radius:99px;
+    padding:4px 14px;font-size:15px;font-weight:800;letter-spacing:.4px;margin-top:2px;
+  }
+  .keadaan-kosong{
+    background:var(--amber-soft);border:2px dashed var(--amber);border-radius:14px;
+    padding:16px 20px;font-size:19px;font-weight:700;text-align:center;margin:0 0 18px;
+  }
+  .prediksi h3 .catatan{font-weight:700}
+  .hasil-prediksi{margin-top:6px}
+  .panel-guru{
+    background:var(--amber-soft);border:2px dashed var(--amber);border-radius:14px;
+    padding:16px 20px;margin-top:20px;font-size:19px;line-height:1.6;
+  }
+  .panel-guru .judul-panel-guru{font-weight:800;margin-bottom:4px}
+
+  /* Mode proyektor: teks lebih besar dan kontras lebih tinggi
+     untuk papan interaktif, tetap responsif di semua lebar. */
+  body.mode-proyektor{
+    --bg:#ffffff;--card:#ffffff;--ink:#061b18;--muted:#24423c;--line:#5f7f78;
+    --primary:#064e45;--primary-kuat:#064e45;--primary-kuat-hover:#033b34;
+    --primary-soft:#d7ece7;--empirik:#064e45;--amber:#d98e00;--amber-soft:#ffe9b8;--amber-garis:#9a5b00;--amber-arsir:#8a5200;
+    --green:#0c5c30;--green-kuat:#0c5c30;--green-soft:#d3efdd;
+    --red:#a61c1c;--red-kuat:#a61c1c;--red-soft:#f9dede;--teal:#064e45;
+    font-size:22px;
+  }
+  /* Mode proyektor + tema gelap: kontras dinaikkan di sisi gelap
+     (latar hampir hitam, teks putih) untuk papan interaktif di
+     ruangan redup; ukuran teksnya sama dengan proyektor terang. */
+  :root[data-tema="gelap"] body.mode-proyektor{
+    --bg:#000000;--card:#0b1714;--ink:#ffffff;--muted:#d3e6e0;--line:#8fb3aa;
+    --primary:#8fe8d8;--primary-kuat:#0d7a6c;--primary-kuat-hover:#0a6659;
+    --primary-soft:#123f37;--empirik:#35d6bc;
+    --amber:#ffc94d;--amber-soft:#4a3808;--amber-garis:#ffc94d;--amber-arsir:#8a5a00;
+    --green:#6fe8a8;--green-kuat:#147a43;--green-soft:#123d26;
+    --red:#ffa8a8;--red-kuat:#c93434;--red-soft:#4d2020;--teal:#8fe8d8;
+    --shadow:none;
+  }
+  body.mode-proyektor nav.menu,body.mode-proyektor .progress,body.mode-proyektor .bilah-alat{max-width:1280px}
+  body.mode-proyektor main{max-width:1280px}
+  body.mode-proyektor nav.menu button{min-height:66px;font-size:18px}
+  body.mode-proyektor .bilah-alat button{min-height:54px;font-size:17px}
+  body.mode-proyektor h2{font-size:clamp(42px,6vw,58px)}
+  body.mode-proyektor .instruksi,body.mode-proyektor .misi{font-size:23px}
+  body.mode-proyektor .catatan{font-size:19px}
+  body.mode-proyektor .card{padding:32px}
+  body.mode-proyektor .tabs button{min-height:72px;font-size:22px}
+  body.mode-proyektor .btn{min-height:70px;font-size:22px}
+  body.mode-proyektor table{font-size:22px}
+  body.mode-proyektor .soal{font-size:clamp(28px,4.6vw,36px)}
+  body.mode-proyektor .opsi button{font-size:25px;min-height:76px}
+  body.mode-proyektor .kotak-hasil{font-size:23px}
+  @media (max-width:640px){
+    .bilah-alat{gap:7px}
+    .bilah-alat button{flex:1 1 30%;min-height:56px;padding:8px 6px;font-size:14px}
+    .status-progres{flex-basis:100%;text-align:center;font-size:14px}
+    nav.menu button .tanda-selesai{width:19px;height:19px;font-size:12px}
+    .misi{font-size:18px;padding:14px 15px;gap:10px;margin-bottom:16px}
+    .keadaan-kosong{font-size:17px;padding:14px 15px}
+    body.mode-proyektor{font-size:20px}
+    body.mode-proyektor nav.menu button{font-size:11px;min-height:66px}
+    body.mode-proyektor .bilah-alat button{font-size:14px}
+    body.mode-proyektor .card{padding:20px 16px}
+    body.mode-proyektor .instruksi,body.mode-proyektor .misi{font-size:20px}
+    body.mode-proyektor table{font-size:17px}
+    body.mode-proyektor .tabs button{font-size:17px;min-height:62px}
+    body.mode-proyektor .btn{font-size:20px;min-height:64px}
+    body.mode-proyektor .opsi button{font-size:22px}
+  }
+
+  /* ---------- Diagram pohon ruang sampel ---------- */
+  .tampilan-rs{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:6px 0 4px}
+  .tampilan-rs .label-tampilan{font-weight:800}
+  .tampilan-rs button{
+    min-height:56px;padding:10px 22px;border-radius:99px;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-size:18px;font-weight:700;
+    transition:background .2s ease,border-color .2s ease,color .2s ease;
+  }
+  .tampilan-rs button[aria-pressed="true"]{background:var(--amber);border-color:#c98a00;color:#3a2a00;font-weight:800}
+  .pohon{width:100%;padding:8px 0 2px}
+  .pohon-tahap-label{text-align:center;font-weight:800;color:var(--muted);margin:0 0 12px}
+  .pohon-akar{
+    width:fit-content;margin:0 auto;padding:8px 26px;border-radius:99px;
+    background:var(--primary-kuat);color:#fff;font-weight:800;font-size:18px;
+  }
+  .pohon-akar::after{
+    content:"";display:block;width:3px;height:22px;margin:2px auto -24px;
+    background:var(--line);border-radius:99px;
+  }
+  .pohon-cabang{
+    display:grid;grid-template-columns:190px minmax(0,1fr);gap:18px;align-items:center;
+    margin-top:26px;
+  }
+  .pohon-simpul{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+  .pohon-simpul .nama-simpul{font-weight:800;font-size:17px;line-height:1.3}
+  .pohon-daun{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+    border-left:3px solid var(--line);padding-left:22px;position:relative;
+  }
+  .pohon-daun.banyak{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pohon .daun{
+    position:relative;flex-direction:column;gap:2px;text-align:center;
+    border:2px solid var(--line);border-radius:14px;background:var(--bg);
+    padding:12px 8px;min-height:64px;justify-content:center;
+  }
+  .pohon .daun::before{
+    content:"";position:absolute;left:-24px;top:50%;width:22px;height:3px;
+    background:var(--line);border-radius:99px;
+  }
+  .pohon .daun .label-daun{font-size:23px;font-weight:800;line-height:1.2}
+  .pohon .daun .keterangan-daun{font-size:14.5px;font-weight:700;color:var(--muted);line-height:1.25}
+  .pohon .daun.sorot{transform:none;border-color:var(--amber);background:var(--amber-soft)}
+  .pohon .daun.sorot .keterangan-daun{color:var(--ink)}
+
+  /* ---------- Grafik konvergensi ---------- */
+  .legenda .garis-contoh{
+    display:inline-block;width:34px;height:0;vertical-align:middle;margin-right:9px;
+    border-top:5px solid var(--empirik);border-radius:99px;
+  }
+  .legenda .garis-contoh.teoretik{border-top:5px dashed var(--amber-garis)}
+  .svg-konvergensi{width:100%;height:auto;display:block}
+  .svg-konvergensi .sumbu{stroke:var(--muted);stroke-width:2}
+  .svg-konvergensi .garis-bantu{stroke:var(--line);stroke-width:1.5}
+  .svg-konvergensi .garis-empirik{fill:none;stroke:var(--empirik);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+  .svg-konvergensi .garis-teoretik{stroke:var(--amber-garis);stroke-width:5;stroke-dasharray:12 8;stroke-linecap:round}
+  .svg-konvergensi .titik-akhir{fill:var(--empirik);stroke:var(--card);stroke-width:3}
+  .svg-konvergensi text{fill:var(--muted);font-size:19px;font-weight:700;font-family:inherit}
+  .svg-konvergensi .label-teoretik{
+    fill:var(--ink);font-size:20px;font-weight:800;
+    paint-order:stroke;stroke:var(--card);stroke-width:7px;stroke-linejoin:round;
+  }
+  .svg-konvergensi .judul-sumbu{fill:var(--ink);font-size:20px;font-weight:800}
+  .svg-konvergensi .label-empirik{
+    fill:var(--primary);font-size:20px;font-weight:800;
+    paint-order:stroke;stroke:var(--card);stroke-width:7px;stroke-linejoin:round;
+  }
+
+  /* ---------- Histogram jumlah dua dadu ---------- */
+  .histogram{
+    display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:8px;
+    align-items:end;margin:20px 0 6px;
+  }
+  .kolom-histogram{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+  .kolom-histogram .angka-histogram{font-size:18px;font-weight:800;line-height:1.1}
+  .kolom-histogram .jalur-histogram{
+    width:100%;height:220px;display:flex;align-items:flex-end;
+    border-bottom:3px solid var(--muted);
+  }
+  .kolom-histogram .batang-histogram{
+    width:100%;min-height:0;border-radius:8px 8px 0 0;background:var(--empirik);
+    transform-origin:bottom center;animation:histogram-tumbuh .45s ease-out;
+  }
+  @keyframes histogram-tumbuh{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+  .kolom-histogram.tujuh .batang-histogram{background:var(--amber)}
+  .kolom-histogram .jumlah-histogram{font-size:21px;font-weight:800;line-height:1.1}
+  .kolom-histogram.tujuh .jumlah-histogram{
+    background:var(--amber);color:#3a2a00;border-radius:99px;padding:2px 10px;
+  }
+  .kolom-histogram .cara-histogram{font-size:14px;font-weight:700;color:var(--muted);line-height:1.15;text-align:center}
+  .hasil-dua-dadu{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;text-align:center}
+  .hasil-dua-dadu .teks{font-size:24px;font-weight:700}
+  .hasil-dua-dadu .keadaan-kosong{margin:0}
+  .hasil-dua-dadu .pasangan-dadu .dadu{width:74px;height:74px;padding:11px;border-radius:15px}
+  .hasil-dua-dadu .pasangan-dadu .dadu .titik{width:14px;height:14px}
+
+  /* ---------- Refleksi setelah prediksi ---------- */
+  .refleksi{margin-top:20px;border-top:2px dashed var(--line);padding-top:18px}
+  .refleksi h4{font-size:21px;margin:0 0 8px;font-weight:800}
+  .pilihan-refleksi{display:grid;gap:10px;margin:14px 0 0}
+  .pilihan-refleksi button{
+    min-height:60px;padding:13px 18px;border-radius:14px;text-align:left;
+    border:2px solid var(--line);background:var(--card);color:var(--ink);
+    font-size:19px;font-weight:700;line-height:1.4;
+    transition:background .2s ease,border-color .2s ease,color .2s ease;
+  }
+  .pilihan-refleksi button:not(:disabled):hover{border-color:var(--primary)}
+  .pilihan-refleksi button.benar{background:var(--green-soft);border-color:var(--green)}
+  .pilihan-refleksi button.salah{background:var(--red-soft);border-color:var(--red)}
+  .pilihan-refleksi button:disabled{cursor:default;color:var(--ink)}
+  .pilihan-refleksi button:disabled:not(.benar):not(.salah){opacity:.55}
+
+  @media (max-width:640px){
+    .tampilan-rs .label-tampilan{flex-basis:100%}
+    .tampilan-rs button{flex:1 1 40%;font-size:16.5px}
+    .pohon-cabang{grid-template-columns:104px minmax(0,1fr);gap:12px;margin-top:22px}
+    .pohon-simpul .nama-simpul{font-size:14.5px}
+    .pohon-daun{padding-left:16px;gap:8px}
+    .pohon-daun.banyak{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .pohon .daun{min-height:58px;padding:10px 5px}
+    .pohon .daun::before{left:-18px;width:16px}
+    .pohon .daun .label-daun{font-size:19px}
+    .pohon .daun .keterangan-daun{font-size:12.5px}
+    .histogram{gap:4px}
+    .kolom-histogram .angka-histogram{font-size:13px}
+    .kolom-histogram .jalur-histogram{height:150px}
+    .kolom-histogram .jumlah-histogram{font-size:15px}
+    .kolom-histogram.tujuh .jumlah-histogram{padding:1px 6px}
+    .kolom-histogram .cara-histogram{font-size:10.5px}
+    .hasil-dua-dadu .pasangan-dadu .dadu{width:62px;height:62px;padding:9px}
+    .pilihan-refleksi button{font-size:17px;min-height:58px;padding:12px 14px}
+    /* Lima tombol simulasi: 2 x 2, lalu Ulangi selebar penuh */
+    .tombol-simulasi #sim-ulangi{grid-column:span 2}
+  }
+
+  /* ---------- Aman buta warna: penanda selain warna ---------- */
+  /* Sorotan kejadian: centang + garis tepi tebal, bukan hanya amber. */
+  .benda{position:relative}
+  .benda.sorot::after{
+    content:"\2713";position:absolute;top:-10px;right:-6px;z-index:2;
+    width:26px;height:26px;border-radius:50%;background:var(--amber);
+    border:2.5px solid #7a5600;color:#3a2a00;
+    display:flex;align-items:center;justify-content:center;
+    font-size:16px;font-weight:800;line-height:1;
+  }
+  .sel-rs.sorot,.pohon .daun.sorot{outline:3.5px solid var(--amber-garis);outline-offset:-3.5px}
+  .pilihan-kejadian button[aria-pressed="true"]::before{content:"\2713  "}
+  .tabs button[aria-pressed="true"]{box-shadow:inset 0 -5px 0 var(--amber)}
+  /* Batang teoretik berarsir diagonal, empirik polos: beda pola, bukan hanya warna. */
+  .batang.teoretik,.kotak.teoretik{
+    background:repeating-linear-gradient(45deg,var(--amber) 0 9px,var(--amber-arsir) 9px 12px);
+  }
+  .kolom-histogram.tujuh .batang-histogram{
+    background:repeating-linear-gradient(45deg,var(--amber) 0 9px,var(--amber-arsir) 9px 12px);
+  }
+  /* Benar = garis penuh + centang; salah = garis putus-putus + silang. */
+  .opsi button.benar,.umpan-balik.benar,.pilihan-refleksi button.benar{border-width:3px}
+  .opsi button.salah,.umpan-balik.salah,.pilihan-refleksi button.salah{border-width:3px;border-style:dashed}
+  /* Bola selalu berlabel huruf/nama; tepi chip riwayat beda pola per warna. */
+  .riwayat span{border:2.5px solid transparent}
+  .riwayat span.merah{border-color:var(--chip-merah-teks);border-style:solid}
+  .riwayat span.biru{border-color:var(--chip-biru-teks);border-style:dashed}
+  .riwayat span.kuning{border-color:var(--chip-kuning-teks);border-style:dotted;border-width:3.5px}
+  .titik-warna.biru{border-style:dashed;border-color:var(--titik-biru-garis)}
+  .titik-warna.kuning{border-style:dotted;border-color:var(--titik-kuning-garis);border-width:3px}
+
+  /* ---------- Heatmap tabel dua dadu ---------- */
+  /* Kepekatan mengikuti banyak pasangan untuk jumlah sel itu (1..6 cara).
+     Tiap sel tetap berpeluang 1/36; yang berubah hanya jumlahnya. */
+  .sel-rs.panas-1{background:var(--panas-1)}
+  .sel-rs.panas-2{background:var(--panas-2)}
+  .sel-rs.panas-3{background:var(--panas-3)}
+  .sel-rs.panas-4{background:var(--panas-4)}
+  .sel-rs.panas-5{background:var(--panas-5)}
+  .sel-rs.panas-6{background:var(--panas-6)}
+  /* Di tema gelap sel terpekat cukup terang, jadi angka jumlah
+     memakai warna teks utama agar tetap terbaca. */
+  :root[data-tema="gelap"] .sel-rs .jumlah{color:var(--ink)}
+  .sel-rs.sorot{background:var(--amber-soft)}
+  /* Sel tabel tidak diredupkan sekuat benda lain agar pola heatmap tetap terlihat. */
+  .sel-rs.redup{opacity:.68}
+  .keterangan-heatmap{margin-top:16px}
+  .skala-heatmap{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;font-weight:700;font-size:16px}
+  .skala-heatmap .kotak-panas{
+    width:44px;height:30px;border-radius:8px;border:2px solid var(--line);
+    display:inline-flex;align-items:center;justify-content:center;font-size:14px;font-weight:800;
+  }
+  .kotak-panas.panas-1{background:var(--panas-1)} .kotak-panas.panas-2{background:var(--panas-2)}
+  .kotak-panas.panas-3{background:var(--panas-3)} .kotak-panas.panas-4{background:var(--panas-4)}
+  .kotak-panas.panas-5{background:var(--panas-5)} .kotak-panas.panas-6{background:var(--panas-6)}
+
+  /* ---------- Ringkasan akhir & layar penuh ---------- */
+  .konsep-kunci{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+  .konsep-kunci li{border:2px solid var(--line);border-radius:14px;padding:16px 20px;font-size:19px;line-height:1.55}
+  .skor-ringkasan{font-size:clamp(44px,8vw,64px);font-weight:800;line-height:1.1;color:var(--primary)}
+  :fullscreen{background:var(--bg)}
+  :fullscreen main{max-width:1280px}
+  :fullscreen .navwrap{background:var(--bg)}
+  #ringkasan-cetak{display:none}
+  .kertas-cetak{font-size:17px}
+  .kertas-cetak h2{font-size:32px}
+  .kertas-cetak h3{margin:22px 0 8px}
+  .kertas-cetak table{font-size:16.5px;margin-bottom:10px}
+  .kertas-cetak th,.kertas-cetak td{padding:8px}
+
+  /* ---------- Cetak: hanya isi bagian yang sedang aktif ---------- */
+  @media print{
+    @page{margin:14mm}
+    /* Kertas selalu terang dan hemat tinta, walaupun layar sedang
+       memakai tema gelap dan/atau mode proyektor gelap. */
+    html{color-scheme:light!important}
+    body,body.mode-proyektor,:root[data-tema="gelap"] body.mode-proyektor{
+      --bg:#ffffff;--card:#ffffff;--ink:#111111;--muted:#333333;--line:#999999;
+      --primary:#0b6b5f;--primary-kuat:#0b6b5f;--primary-kuat-hover:#084f46;
+      --primary-soft:#e6efec;--empirik:#0b6b5f;
+      --amber:#f2a900;--amber-soft:#fdf0d3;--amber-garis:#b96a00;--amber-arsir:#b96a00;
+      --green:#147a43;--green-kuat:#147a43;--green-soft:#dff2e5;
+      --red:#c93434;--red-kuat:#c93434;--red-soft:#fbe3e3;--teal:#0b6b5f;
+      --chip-merah-bg:#f6d5d5;--chip-merah-teks:#8c1f1f;
+      --chip-biru-bg:#d5e4f8;--chip-biru-teks:#1c4d96;
+      --chip-kuning-bg:#fbeecb;--chip-kuning-teks:#7a5600;
+      --titik-biru-garis:#123a73;--titik-kuning-garis:#7a5600;
+      --shadow:none;
+    }
+    .navwrap{display:none!important}
+    body{background:#fff;color:#111;font-size:12.5pt}
+    main{max-width:none;padding:0}
+    main > *:not(#ringkasan-cetak){display:none!important}
+    #ringkasan-cetak{display:block}
+    #ringkasan-cetak h2{font-size:22pt;margin-bottom:2mm}
+    #ringkasan-cetak h2::after{display:none}
+    #ringkasan-cetak h3{font-size:14.5pt;margin:6mm 0 2mm}
+    #ringkasan-cetak p{margin:0 0 2.5mm}
+    #ringkasan-cetak table{font-size:11.5pt;margin-bottom:3mm}
+    #ringkasan-cetak th,#ringkasan-cetak td{padding:5px 7px;border-bottom:1px solid #999}
+    #ringkasan-cetak th{background:#e6efec}
+    #ringkasan-cetak .blok-cetak{break-inside:avoid}
+    #ringkasan-cetak .ulasan li{border:1px solid #999;font-size:11pt;padding:7px 10px}
+    #ringkasan-cetak .catatan{color:#333;font-size:11pt}
+  }
+</style>
+</head>
+<body>
+
+<div class="navwrap">
+  <nav class="menu" aria-label="Menu bagian materi">
+    <button type="button" data-ke="1"><span class="no">1</span><svg class="ikon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2.1 4.9-4.9 2.1 2.1-4.9z"/></svg><span class="label-menu">Pengantar</span><span class="tanda-selesai" aria-hidden="true">&#10003;</span></button>
+    <button type="button" data-ke="2"><span class="no">2</span><svg class="ikon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg><span class="label-menu">Ruang Sampel</span><span class="tanda-selesai" aria-hidden="true">&#10003;</span></button>
+    <button type="button" data-ke="3"><span class="no">3</span><svg class="ikon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="8.6" cy="8.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.4" cy="8.6" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="8.6" cy="15.4" r="1.4" fill="currentColor" stroke="none"/><circle cx="15.4" cy="15.4" r="1.4" fill="currentColor" stroke="none"/></svg><span class="label-menu">Simulasi</span><span class="tanda-selesai" aria-hidden="true">&#10003;</span></button>
+    <button type="button" data-ke="4"><span class="no">4</span><svg class="ikon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h16"/><path d="M7.5 20v-5.5M12 20V9.5M16.5 20V5" stroke-width="2.6"/></svg><span class="label-menu">Peluang Teoretik</span><span class="tanda-selesai" aria-hidden="true">&#10003;</span></button>
+    <button type="button" data-ke="5"><span class="no">5</span><svg class="ikon-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.6 2.6 0 1 1 3.7 2.4c-.8.35-1.3.9-1.3 1.8"/><circle cx="12" cy="17" r="1.15" fill="currentColor" stroke="none"/></svg><span class="label-menu">Kuis</span><span class="tanda-selesai" aria-hidden="true">&#10003;</span></button>
+  </nav>
+  <div class="progress" aria-hidden="true">
+    <span class="label" id="label-bagian">Bagian 1 dari 5</span>
+    <div class="track"><div class="fill" id="isi-progress"></div></div>
+  </div>
+  <div class="bilah-alat" role="group" aria-label="Alat tampilan dan progres">
+    <button type="button" id="tombol-tema" aria-pressed="false"><svg class="ikon-alat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg><span id="label-tema">Mode gelap</span></button>
+    <button type="button" id="tombol-proyektor" aria-pressed="false">Mode proyektor</button>
+    <button type="button" id="tombol-layar-penuh" aria-pressed="false">Layar penuh</button>
+    <button type="button" id="tombol-cetak">Cetak ringkasan</button>
+    <button type="button" id="tombol-guru" aria-pressed="false">Mode guru: kunci tersembunyi</button>
+    <button type="button" id="tombol-reset">Mulai dari awal</button>
+    <span class="status-progres" id="status-progres">Progres tersimpan otomatis di perangkat ini.</span>
+  </div>
+  <div class="sr-only" id="pengumuman" aria-live="polite"></div>
+</div>
+
+<main>
+  <noscript>
+    <div class="card">
+      <h3>JavaScript belum aktif</h3>
+      <p class="tanpa-margin">Media interaktif ini membutuhkan JavaScript untuk simulasi, grafik, dan kuis. Aktifkan JavaScript pada browser, lalu muat ulang halaman ini.</p>
+    </div>
+  </noscript>
+
+  <!-- ============ 1. PENGANTAR ============ -->
+  <section class="bagian aktif" id="bagian-1" aria-labelledby="judul-1">
+    <p class="sub sub-atas">Matematika Kelas 9 &middot; Kurikulum Merdeka Fase D</p>
+    <h1 id="judul-1" tabindex="-1">Peluang</h1>
+    <p class="sub">Seberapa besar kemungkinan suatu kejadian akan terjadi?</p>
+    <p class="misi"><span class="label-misi">MISI</span><span>Kenali tiga percobaan kita — dadu, koin, dan bola berwarna — lalu tekan MULAI.</span></p>
+
+    <div class="card">
+      <div class="panggung" aria-hidden="true">
+        <div class="grup">
+          <div class="jajar" id="panggung-dadu"></div>
+          <span class="label">Satu dadu</span>
+        </div>
+        <div class="grup">
+          <div class="jajar" id="panggung-koin"></div>
+          <span class="label">Koin: Angka atau Gambar</span>
+        </div>
+        <div class="grup">
+          <div class="jajar" id="panggung-bola"></div>
+          <span class="label">Bola berwarna</span>
+        </div>
+      </div>
+      <p class="tengah catatan catatan-panggung">Kita akan melempar dadu, melempar koin, dan mengambil bola dari kantong untuk menemukan polanya.</p>
+    </div>
+
+    <div class="card">
+      <h3>Tujuan Belajar</h3>
+      <p class="catatan">Setelah belajar dengan media ini, kamu dapat:</p>
+      <ol class="tujuan">
+        <li><span class="nomor">1</span><span>Menentukan <b>ruang sampel</b> dan <b>kejadian</b> dari suatu percobaan.</span></li>
+        <li><span class="nomor">2</span><span>Menghitung <b>peluang empirik</b> dan <b>peluang teoretik</b>.</span></li>
+        <li><span class="nomor">3</span><span>Membandingkan peluang empirik dan teoretik, serta menentukan <b>frekuensi harapan</b>.</span></li>
+      </ol>
+    </div>
+
+    <p class="instruksi tengah">Belajarlah berpasangan dengan temanmu. Coba simulasinya berkali-kali, lalu kerjakan kuis di akhir.</p>
+    <div class="baris-tombol tengah">
+      <button type="button" class="btn besar" id="tombol-mulai">MULAI</button>
+    </div>
+  </section>
+
+  <!-- ============ 2. RUANG SAMPEL ============ -->
+  <section class="bagian" id="bagian-2" aria-labelledby="judul-2">
+    <h2 id="judul-2" tabindex="-1">2. Ruang Sampel</h2>
+    <p class="instruksi"><b>Ruang sampel (<span class="m">S</span>)</b> adalah himpunan semua hasil yang mungkin dari suatu percobaan. Setiap hasil di dalamnya disebut <b>titik sampel</b>. <b>Kejadian (<span class="m">A</span>)</b> adalah sebagian hasil yang kita perhatikan.</p>
+
+    <p class="misi"><span class="label-misi">MISI</span><span>Pilih satu percobaan dan satu kejadian, lalu perhatikan berapa <span class="m">n(S)</span> dan <span class="m">n(A)</span>-nya.</span></p>
+
+    <div class="tabs tabs-rs" role="group" aria-label="Pilih percobaan ruang sampel">
+      <button type="button" data-rs="dadu" aria-pressed="true">Satu Dadu</button>
+      <button type="button" data-rs="koin" aria-pressed="false">Dua Koin</button>
+      <button type="button" data-rs="duaDadu" aria-pressed="false">Dua Dadu</button>
+      <button type="button" data-rs="daduKoin" aria-pressed="false">Satu Dadu dan Satu Koin</button>
+      <button type="button" data-rs="bola" aria-pressed="false">Kantong Bola Berwarna</button>
+    </div>
+
+    <div class="card">
+      <h3 id="rs-judul">Satu dadu dilempar sekali</h3>
+      <p class="catatan" id="rs-penjelasan"></p>
+      <div class="tampilan-rs sembunyi" id="rs-tampilan" role="group" aria-label="Pilih tampilan ruang sampel">
+        <span class="label-tampilan">Tampilan:</span>
+        <button type="button" data-rs-tampilan="tabel" aria-pressed="true">Tabel</button>
+        <button type="button" data-rs-tampilan="pohon" aria-pressed="false">Diagram Pohon</button>
+      </div>
+      <div class="deret-benda" id="rs-visual"></div>
+      <div id="rs-keterangan"></div>
+      <p class="label-kejadian"><b>Pilih kejadian yang ingin kamu amati:</b></p>
+      <div class="pilihan-kejadian" id="rs-kejadian"></div>
+      <div class="kotak-hasil" id="rs-hasil" aria-live="polite"></div>
+    </div>
+
+    <div class="card">
+      <h3>Ingat</h3>
+      <p class="tanpa-margin"><span class="m">n(S)</span> artinya banyaknya anggota ruang sampel, dan <span class="m">n(A)</span> artinya banyaknya anggota kejadian <span class="m">A</span>. Dua bilangan ini akan kita pakai untuk menghitung peluang teoretik.</p>
+    </div>
+  </section>
+
+  <!-- ============ 3. SIMULASI ============ -->
+  <section class="bagian" id="bagian-3" aria-labelledby="judul-3">
+    <h2 id="judul-3" tabindex="-1">3. Simulasi</h2>
+    <p class="instruksi">Lakukan percobaan berulang kali. Tabel akan terisi otomatis dan menunjukkan <b>frekuensi relatif</b>, yang juga disebut <b>peluang empirik</b>.</p>
+
+    <p class="misi"><span class="label-misi">MISI</span><span>Coba lempar 100 kali. Apa yang terjadi pada frekuensi relatifnya?</span></p>
+
+    <div class="tabs tabs-3" role="group" aria-label="Pilih percobaan simulasi">
+      <button type="button" data-sim="dadu" aria-pressed="true">Dadu</button>
+      <button type="button" data-sim="koin" aria-pressed="false">Koin</button>
+      <button type="button" data-sim="bola" aria-pressed="false">Pengambilan Bola</button>
+    </div>
+
+    <div class="card">
+      <div class="hasil-terakhir">
+        <div class="visual" id="sim-visual" aria-hidden="true"></div>
+        <div>
+          <div class="teks" id="sim-teks-hasil" aria-live="polite">Belum ada percobaan. Tekan tombol di bawah untuk mulai.</div>
+          <div class="jarak-atas-10"><span class="catatan">Total percobaan</span><br /><span class="total-besar" id="sim-total">0</span></div>
+        </div>
+      </div>
+      <p class="catatan label-riwayat" id="sim-label-riwayat" hidden></p>
+      <div class="riwayat" id="sim-riwayat" role="group" aria-labelledby="sim-label-riwayat"></div>
+      <p class="catatan tengah catatan-simulasi" id="sim-catatan"></p>
+    </div>
+
+    <div class="card prediksi" id="kartu-prediksi">
+      <h3>Dugaanmu sebelum &times;100 <span class="catatan">(boleh dilewati)</span></h3>
+      <p class="catatan tanpa-margin" id="teks-prediksi"></p>
+      <div class="pilihan-kejadian" id="pilihan-prediksi" role="group" aria-label="Pilih dugaan hasil yang paling sering muncul"></div>
+      <div class="kotak-hasil hasil-prediksi" id="hasil-prediksi" aria-live="polite" hidden></div>
+      <div id="refleksi-prediksi"></div>
+    </div>
+
+    <div class="baris-tombol tengah tombol-simulasi baris-simulasi">
+      <button type="button" class="btn" data-lempar="1">Lempar &times;1</button>
+      <button type="button" class="btn" data-lempar="10">Lempar &times;10</button>
+      <button type="button" class="btn" data-lempar="100">Lempar &times;100</button>
+      <button type="button" class="btn" data-lempar="1000">Lempar &times;1000</button>
+      <button type="button" class="btn sekunder" id="sim-ulangi">Ulangi</button>
+    </div>
+
+    <div class="card">
+      <p class="keadaan-kosong" id="sim-kosong">Tekan Lempar &times;10 untuk mulai mengumpulkan data.</p>
+      <table class="tabel-simulasi">
+        <caption id="sim-judul-tabel">Hasil Simulasi Dadu</caption>
+        <thead>
+          <tr>
+            <th scope="col">Hasil</th>
+            <th scope="col">Jumlah Kemunculan</th>
+            <th scope="col">Frekuensi Relatif (Peluang Empirik)</th>
+            <th scope="col">Persentase</th>
+          </tr>
+        </thead>
+        <tbody id="sim-tabel"></tbody>
+      </table>
+      <div class="kotak-hasil">
+        Frekuensi relatif <span class="m"><span class="op">=</span></span> <span class="frac frac-kata" role="math" aria-label="jumlah kemunculan hasil dibagi total percobaan"><span class="atas" aria-hidden="true">jumlah kemunculan hasil</span><span class="bawah" aria-hidden="true">total percobaan</span></span>
+        <br /><span id="sim-wawasan">Coba lempar 10 kali, lalu 100 kali. Apa yang terjadi pada frekuensi relatifnya?</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 4. PELUANG TEORETIK ============ -->
+  <section class="bagian" id="bagian-4" aria-labelledby="judul-4">
+    <h2 id="judul-4" tabindex="-1">4. Peluang Teoretik</h2>
+    <p class="instruksi">Peluang teoretik dihitung dari ruang sampel, tanpa perlu melakukan percobaan.</p>
+
+    <p class="misi"><span class="label-misi">MISI</span><span>Bandingkan batang empirik dan teoretik pada grafik. Batang mana yang paling dekat?</span></p>
+
+    <div class="card rumus">
+      <h3 class="tengah">Rumus Peluang Teoretik</h3>
+      <p class="rumus-besar"><span class="m">P(A)<span class="op">=</span></span><span class="frac" role="math" aria-label="n(A) per n(S)"><span class="atas" aria-hidden="true">n(A)</span><span class="bawah" aria-hidden="true">n(S)</span></span></p>
+      <p class="tengah tanpa-margin"><span class="m">n(A)<span class="op">=</span></span> banyak anggota kejadian <span class="m">A</span> &nbsp;&middot;&nbsp; <span class="m">n(S)<span class="op">=</span></span> banyak anggota ruang sampel</p>
+      <p class="tengah catatan catatan-rumus">Contoh: peluang muncul mata dadu genap <span class="m"><span class="op">=</span></span> <span class="frac frac-kecil" role="math" aria-label="3 per 6"><span class="atas" aria-hidden="true">3</span><span class="bawah" aria-hidden="true">6</span></span> <span class="m"><span class="op">=</span></span> <span class="frac frac-kecil" role="math" aria-label="1 per 2"><span class="atas" aria-hidden="true">1</span><span class="bawah" aria-hidden="true">2</span></span>, karena genap <span class="m"><span class="op">=</span></span> <span class="himpunan">{2, 4, 6}</span>.</p>
+    </div>
+
+    <div class="card rumus">
+      <h3 class="tengah">Rumus Frekuensi Harapan</h3>
+      <p class="rumus-besar">Frekuensi harapan <span class="m"><span class="op">=</span>P(A)<span class="op">&times;</span></span> banyak percobaan</p>
+      <p class="tengah catatan tanpa-margin">Contoh: dadu dilempar 60 kali. Frekuensi harapan muncul angka 6 <span class="m"><span class="op">=</span></span> <span class="frac frac-kecil" role="math" aria-label="1 per 6"><span class="atas" aria-hidden="true">1</span><span class="bawah" aria-hidden="true">6</span></span> <span class="m rm">&times; 60 <span class="op">=</span></span> <b>10 kali</b>.</p>
+    </div>
+
+    <div class="card">
+      <h3>Bandingkan: Empirik vs Teoretik</h3>
+      <p class="catatan">Grafik ini memakai data dari simulasi yang sudah kamu lakukan di Bagian 3.</p>
+      <div class="tabs tabs-3" role="group" aria-label="Pilih percobaan untuk grafik">
+        <button type="button" data-grafik="dadu" aria-pressed="true">Dadu</button>
+        <button type="button" data-grafik="koin" aria-pressed="false">Koin</button>
+        <button type="button" data-grafik="bola" aria-pressed="false">Bola</button>
+      </div>
+      <div class="legenda">
+        <span><span class="kotak empirik"></span>Peluang empirik (dari simulasi)</span>
+        <span><span class="kotak teoretik"></span>Peluang teoretik (dari rumus)</span>
+      </div>
+      <p id="grafik-info" aria-live="polite"></p>
+      <div id="grafik"></div>
+      <div class="kotak-hasil" id="grafik-wawasan"></div>
+      <div class="baris-tombol jarak-atas">
+        <button type="button" class="btn sekunder" id="ke-simulasi">Tambah Data di Simulasi</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Garis yang Semakin Tenang</h3>
+      <p class="catatan">Grafik ini mengikuti frekuensi relatif <b>satu hasil pilihanmu</b> dari percobaan pertama sampai percobaan terakhir di Bagian 3. Pada awalnya garis toska naik-turun dengan tajam. Semakin banyak percobaan, garis itu biasanya semakin dekat dengan garis kuning putus-putus, yaitu peluang teoretiknya. Pola ini disebut <b>hukum bilangan besar</b>.</p>
+      <div class="tabs tabs-3" role="group" aria-label="Pilih percobaan untuk grafik konvergensi">
+        <button type="button" data-konvergensi="dadu" aria-pressed="true">Dadu</button>
+        <button type="button" data-konvergensi="koin" aria-pressed="false">Koin</button>
+        <button type="button" data-konvergensi="bola" aria-pressed="false">Bola</button>
+      </div>
+      <p class="label-kejadian"><b>Hasil yang diikuti garisnya:</b></p>
+      <div class="pilihan-kejadian" id="pilihan-konvergensi" role="group" aria-label="Pilih hasil yang diikuti pada grafik konvergensi"></div>
+      <div class="legenda">
+        <span><span class="garis-contoh"></span>Frekuensi relatif berjalan (empirik)</span>
+        <span><span class="garis-contoh teoretik"></span>Peluang teoretik</span>
+      </div>
+      <div id="konvergensi-grafik"></div>
+      <div class="kotak-hasil" id="konvergensi-wawasan" aria-live="polite"></div>
+      <div class="baris-tombol jarak-atas">
+        <button type="button" class="btn sekunder" id="ke-simulasi-konvergensi">Tambah Percobaan di Simulasi</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Mengapa Jumlah 7 Paling Sering?</h3>
+      <p class="catatan">Lempar dua dadu 100 kali dan perhatikan jumlah kedua matanya. Jumlah 7 mempunyai pasangan terbanyak pada tabel ruang sampel dua dadu di Bagian 2, yaitu <span class="himpunan">{(1,6), (2,5), (3,4), (4,3), (5,2), (6,1)}</span> — 6 dari 36 hasil. Karena itu batang jumlah 7 biasanya menjadi yang tertinggi. Ingat pola ini saat mengerjakan soal kuis tentang jumlah mata dua dadu.</p>
+      <div class="hasil-dua-dadu" id="dua-dadu-hasil"></div>
+      <div class="histogram" id="histogram-dua-dadu" role="img" aria-label="Histogram jumlah mata dua dadu belum mempunyai data"></div>
+      <p class="catatan tengah tanpa-margin">Sumbu mendatar: jumlah kedua mata dadu. Angka di bawah jumlah menunjukkan banyak pasangan yang menghasilkan jumlah itu.</p>
+      <div class="kotak-hasil" id="dua-dadu-wawasan" aria-live="polite"></div>
+      <div class="baris-tombol tengah jarak-atas">
+        <button type="button" class="btn" id="dua-dadu-lempar">Lempar Dua Dadu &times;100</button>
+        <button type="button" class="btn sekunder" id="dua-dadu-ulangi">Ulangi</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Hitung Frekuensi Harapan</h3>
+      <p class="catatan">Untuk percobaan yang dipilih pada grafik di atas, berapa kali setiap hasil <i>diharapkan</i> muncul?</p>
+      <div class="baris-input">
+        <label for="input-percobaan">Banyak percobaan:</label>
+        <input type="number" id="input-percobaan" value="60" min="1" max="100000" step="1" inputmode="numeric" />
+        <span>kali</span>
+      </div>
+      <table class="tabel-harapan">
+        <caption id="fh-judul-tabel">Frekuensi Harapan Dadu</caption>
+        <thead>
+          <tr>
+            <th scope="col">Hasil</th>
+            <th scope="col">Peluang Teoretik</th>
+            <th scope="col">Frekuensi Harapan</th>
+          </tr>
+        </thead>
+        <tbody id="fh-tabel"></tbody>
+      </table>
+      <p class="catatan catatan-harapan">Frekuensi harapan adalah perkiraan rata-rata, bukan janji hasil pasti. Hasil sebenarnya bisa sedikit berbeda.</p>
+    </div>
+  </section>
+
+  <!-- ============ 5. KUIS ============ -->
+  <section class="bagian" id="bagian-5" aria-labelledby="judul-5">
+    <h2 id="judul-5" tabindex="-1">5. Kuis</h2>
+    <p class="instruksi">Ada 5 soal pilihan ganda. Pilih satu jawaban, lalu baca pembahasannya.</p>
+
+    <p class="misi"><span class="label-misi">MISI</span><span>Jawab 5 soal berikut dan baca pembahasan setiap soal.</span></p>
+
+    <div class="card" id="kuis-kartu">
+      <p class="catatan posisi-soal" id="kuis-posisi">Soal 1 dari 5</p>
+      <div class="progress progress-kuis" aria-hidden="true">
+        <div class="track"><div class="fill" id="kuis-progress"></div></div>
+      </div>
+      <p class="soal" id="kuis-soal" tabindex="-1"></p>
+      <div class="opsi" id="kuis-opsi"></div>
+      <div id="kuis-panel-guru"></div>
+      <div id="kuis-umpan"></div>
+      <div class="baris-tombol jarak-atas-20">
+        <button type="button" class="btn sembunyi" id="kuis-lanjut">Soal Berikutnya</button>
+      </div>
+    </div>
+
+    <div class="card sembunyi" id="kuis-hasil">
+      <div class="tengah">
+        <h3 id="kuis-hasil-judul" tabindex="-1">Skor Akhir</h3>
+        <div class="lingkaran-skor" id="lingkaran-skor" role="img" aria-label="Skor akhir 0 dari 5">
+          <svg viewBox="0 0 140 140" aria-hidden="true">
+            <circle class="jalur-lingkaran" cx="70" cy="70" r="54"></circle>
+            <circle class="isi-lingkaran" id="kuis-ring" cx="70" cy="70" r="54"></circle>
+          </svg>
+          <div class="skor-besar" id="kuis-skor">0/5</div>
+        </div>
+        <p class="pesan-skor" id="kuis-pesan"></p>
+        <div class="baris-tombol tengah jarak-skor">
+          <button type="button" class="btn" id="kuis-ulangi">Ulangi Kuis</button>
+          <button type="button" class="btn sekunder" id="kuis-ke-simulasi">Latihan Lagi di Simulasi</button>
+          <button type="button" class="btn" id="kuis-ke-ringkasan">Lihat Ringkasan Akhir</button>
+        </div>
+      </div>
+      <h3>Ulasan Jawaban</h3>
+      <ul class="ulasan" id="kuis-ulasan"></ul>
+    </div>
+  </section>
+
+  <!-- ============ 6. RINGKASAN AKHIR (penutup, di luar lima menu) ============ -->
+  <section class="bagian" id="bagian-6" aria-labelledby="judul-6">
+    <h2 id="judul-6" tabindex="-1">Ringkasan Akhir</h2>
+    <p class="instruksi">Satu layar penutup: skormu, konsep kunci peluang, dan hasil simulasi yang sudah kamu lakukan.</p>
+    <div id="ringkasan-isi"></div>
+    <div class="card">
+      <h3>Konsep Kunci</h3>
+      <ul class="konsep-kunci">
+        <li><b>Ruang sampel (<span class="m">S</span>)</b> adalah himpunan semua hasil yang mungkin; <b>kejadian (<span class="m">A</span>)</b> adalah sebagian hasil yang diperhatikan. <span class="m">n(S)</span> dan <span class="m">n(A)</span> adalah banyak anggota keduanya.</li>
+        <li><b>Peluang teoretik</b> dihitung dari ruang sampel: <span class="m">P(A)<span class="op">=</span></span><span class="frac frac-kecil" role="math" aria-label="n(A) per n(S)"><span class="atas" aria-hidden="true">n(A)</span><span class="bawah" aria-hidden="true">n(S)</span></span>. Contoh: mata genap <span class="m"><span class="op">=</span></span> <span class="frac frac-kecil" role="math" aria-label="3 per 6"><span class="atas" aria-hidden="true">3</span><span class="bawah" aria-hidden="true">6</span></span> <span class="m"><span class="op">=</span></span> <span class="frac frac-kecil" role="math" aria-label="1 per 2"><span class="atas" aria-hidden="true">1</span><span class="bawah" aria-hidden="true">2</span></span>.</li>
+        <li><b>Peluang empirik</b> adalah frekuensi relatif dari percobaan: <span class="frac frac-kata" role="math" aria-label="jumlah kemunculan hasil dibagi total percobaan"><span class="atas" aria-hidden="true">jumlah kemunculan hasil</span><span class="bawah" aria-hidden="true">total percobaan</span></span>. Semakin banyak percobaan, peluang empirik biasanya semakin dekat dengan peluang teoretik (hukum bilangan besar) — tetapi hasil sebelumnya tidak mengubah peluang percobaan berikutnya.</li>
+        <li><b>Frekuensi harapan</b> <span class="m"><span class="op">=</span>P(A)<span class="op">&times;</span></span> banyak percobaan. Contoh: mata 6 dalam 60 lemparan diharapkan muncul <span class="frac frac-kecil" role="math" aria-label="1 per 6"><span class="atas" aria-hidden="true">1</span><span class="bawah" aria-hidden="true">6</span></span> <span class="m rm">&times; 60 <span class="op">=</span></span> <b>10 kali</b>. Ini perkiraan rata-rata, bukan janji hasil pasti.</li>
+      </ul>
+    </div>
+    <div class="baris-tombol tengah">
+      <button type="button" class="btn" id="ringkasan-cetak-tombol">Cetak Ringkasan</button>
+      <button type="button" class="btn sekunder" id="ringkasan-ulangi-kuis">Ulangi Kuis</button>
+      <button type="button" class="btn sekunder" id="ringkasan-ke-simulasi">Latihan Lagi di Simulasi</button>
+      <button type="button" class="btn sekunder" id="ringkasan-ke-awal">Kembali ke Pengantar</button>
+    </div>
+  </section>
+
+  <!-- Ringkasan khusus cetak: diisi dari data murid sebelum mencetak,
+       hanya tampil pada tampilan cetak (lihat CSS @media print). -->
+  <section id="ringkasan-cetak" aria-hidden="true"></section>
+
+  <!-- ============ 7. PRATINJAU CETAK ============ -->
+  <section class="bagian" id="bagian-7" aria-labelledby="judul-7">
+    <h2 id="judul-7" tabindex="-1">Pratinjau Cetak</h2>
+    <p class="misi"><span class="label-misi">CETAK</span><span>Ini tampilan yang akan tercetak. Tekan <b>Ctrl+P</b> (atau Cmd+P di Mac), atau buka menu browser lalu pilih <b>Cetak</b>. Hanya ringkasan di bawah ini yang tercetak — menu dan tombol tidak ikut.</span></p>
+    <div class="card kertas-cetak" id="pratinjau-isi"></div>
+    <div class="baris-tombol tengah">
+      <button type="button" class="btn" id="pratinjau-kembali">&larr; Kembali</button>
+    </div>
+  </section>
+
+  <!-- Navigasi bawah -->
+  <div class="nav-bawah" id="nav-bawah">
+    <button type="button" class="btn sekunder" id="tombol-kembali">&larr; Kembali</button>
+    <button type="button" class="btn" id="tombol-lanjut">Lanjut &rarr;</button>
+  </div>
+
+</main>
+
+<script>
+(function(){
+  "use strict";
+
+  /* Penjaga: bila blok script ini tidak sengaja terduplikasi saat
+     pengembangan, inisialisasi kedua berhenti di sini sehingga
+     pendengar klik tidak terpasang dua kali. */
+  if (window.__mediaPeluangSiap) return;
+  window.__mediaPeluangSiap = true;
+
+  /* ============================================================
+     KONFIGURASI GURU — ubah isi media dari blok ini saja.
+     - bola: komposisi kantong bola. Warna harus salah satu dari
+       "merah", "biru", "kuning" (kelas warna yang tersedia).
+       Peluang, pecahan, ruang sampel, dan simulasi dihitung
+       otomatis dari jumlah tiap warna.
+     - kuis: soal, opsi, kunci (0 = A, 1 = B, 2 = C, 3 = D),
+       dan pembahasan. Urutan soal adalah urutan tampilnya.
+     ============================================================ */
+  var KONFIGURASI_GURU = {
+    bola: [
+      {warna: "merah",  namaWarna: "merah",  label: "Bola Merah",  singkat: "M", jumlah: 5},
+      {warna: "biru",   namaWarna: "biru",   label: "Bola Biru",   singkat: "B", jumlah: 3},
+      {warna: "kuning", namaWarna: "kuning", label: "Bola Kuning", singkat: "K", jumlah: 2}
+    ],
+    kuis: [
+      {
+        soal: "Dadu dilempar sekali. Peluang muncul mata dadu genap?",
+        opsi: ["1/6", "1/3", "1/2", "2/3"],
+        kunci: 2,
+        pembahasan: "genap = {2,4,6}, 3 dari 6, jadi 3/6 = 1/2."
+      },
+      {
+        soal: "Dua koin dilempar bersamaan. Peluang muncul tepat satu angka?",
+        opsi: ["1/4", "1/2", "3/4", "1"],
+        kunci: 1,
+        pembahasan: "ruang sampel {AA, AG, GA, GG}, tepat satu angka = {AG, GA}, jadi 2/4 = 1/2."
+      },
+      {
+        soal: "Kantong berisi 5 bola merah, 3 biru, 2 kuning. Peluang terambil bola biru?",
+        opsi: ["3/10", "3/7", "1/3", "3/5"],
+        kunci: 0,
+        pembahasan: "total 10 bola, biru 3, jadi 3/10."
+      },
+      {
+        soal: "Dua dadu dilempar bersamaan. Peluang jumlah mata dadu 7?",
+        opsi: ["1/12", "1/6", "1/4", "7/36"],
+        kunci: 1,
+        pembahasan: "ruang sampel 36, jumlah 7 ada 6 hasil, jadi 6/36 = 1/6."
+      },
+      {
+        soal: "Dadu dilempar 60 kali. Frekuensi harapan muncul angka 6?",
+        opsi: ["6", "10", "12", "60"],
+        kunci: 1,
+        pembahasan: "1/6 x 60 = 10 kali."
+      }
+    ]
+  };
+
+  /* ============================================================
+     1. Utilitas
+     ============================================================ */
+  function el(id){ return document.getElementById(id); }
+  function semua(pemilih, akar){
+    return Array.prototype.slice.call((akar || document).querySelectorAll(pemilih));
+  }
+  function jepit(nilai, min, maks){ return Math.min(maks, Math.max(min, nilai)); }
+  function fpb(a, b){ return b === 0 ? a : fpb(b, a % b); }
+  /* Desimal gaya Indonesia: koma sebagai pemisah desimal. */
+  function desimal(x, digit){
+    return (isFinite(x) ? x : 0).toFixed(digit).replace(".", ",");
+  }
+  /* Bilangan untuk frekuensi harapan: bulat bila utuh, selain itu
+     maksimal dua angka desimal tanpa nol berlebih (mis. 1,17 / 0,9). */
+  function bilangan(x){
+    var bulat = Math.round(x);
+    if (Math.abs(x - bulat) < 0.000000001) return String(bulat);
+    return desimal(x, 2).replace(/0+$/, "").replace(/,$/, "");
+  }
+  /* Notasi matematika setara LaTeX yang dirender di dalam file ini
+     (tanpa MathJax/KaTeX/CDN): pecahan bertumpuk, variabel miring,
+     himpunan berkurung kurawal. Semua masukan berasal dari data
+     internal, bukan dari pengguna. aria-label membuat pembaca
+     layar membacanya sebagai "3 per 6", bukan "3 6". */
+  function pecahanHTML(pembilang, penyebut){
+    return '<span class="frac frac-kecil" role="math" aria-label="' +
+      pembilang + " per " + penyebut + '">' +
+      '<span class="atas" aria-hidden="true">' + pembilang + "</span>" +
+      '<span class="bawah" aria-hidden="true">' + penyebut + "</span></span>";
+  }
+  /* "1/6" -> pecahan bertumpuk; "5/10 = 1/2" -> dua pecahan dengan
+     tanda sama dengan; bilangan bulat tampil sebagai angka tegak. */
+  function ekspresiHTML(teks){
+    return String(teks).split("=").map(function(bagian){
+      bagian = bagian.trim();
+      var cocok = bagian.match(/^(\d+)\/(\d+)$/);
+      if (cocok) return pecahanHTML(cocok[1], cocok[2]);
+      if (/^\d+$/.test(bagian)) return '<span class="m rm">' + bagian + "</span>";
+      return bagian;
+    }).join(' <span class="m"><span class="op">=</span></span> ');
+  }
+  /* Himpunan "{AA, AG}": kurung kurawal dan angka tegak serif,
+     huruf hasil (AA, AG, A, G) miring seperti variabel LaTeX. */
+  function himpunanHTML(teks){
+    return '<span class="himpunan">' +
+      String(teks).replace(/[A-Z]+/g, '<span class="m">$&</span>') + "</span>";
+  }
+  /* Pembahasan kuis: teksnya persis dari brief, hanya notasinya
+     yang ditata — himpunan, pecahan a/b, dan "x" menjadi tanda kali. */
+  function pembahasanHTML(teks){
+    return String(teks)
+      .replace(/\{[^}]+\}/g, function(h){ return himpunanHTML(h); })
+      .replace(/(\d+)\/(\d+)/g, function(_, a, b){ return pecahanHTML(a, b); })
+      .replace(/ x /g, ' <span class="m"><span class="op">&times;</span></span> ');
+  }
+  function gulirKeAtas(){
+    try { window.scrollTo({top: 0, left: 0, behavior: "instant"}); }
+    catch (e) { window.scrollTo(0, 0); }
+  }
+
+  /* ============================================================
+     2. Data percobaan — satu-satunya sumber kebenaran.
+     Setiap hasil membawa: label, singkatan, peluang (angka),
+     pecahan (teks rumus), peluangTeks (teks lengkap), warna
+     (kelas CSS, bila ada). Bobot acak DITURUNKAN dari peluang,
+     jadi simulasi tidak akan pernah bertentangan dengan rumus.
+     ============================================================ */
+  var PERCOBAAN = {
+    dadu: {
+      nama: "Dadu",
+      kataKerja: "Lempar",
+      kataRiwayat: "lemparan",
+      catatan: "Setiap mata dadu berpeluang sama: " + pecahanHTML(1, 6) + ".",
+      hasil: [1, 2, 3, 4, 5, 6].map(function(n){
+        return {label: "Mata " + n, singkat: String(n),
+                peluang: 1/6, pecahan: "1/6", peluangTeks: "1/6"};
+      })
+    },
+    koin: {
+      nama: "Koin",
+      kataKerja: "Lempar",
+      kataRiwayat: "lemparan koin",
+      catatan: 'Koin mempunyai dua sisi: Angka (<span class="m">A</span>) dan Gambar (<span class="m">G</span>). Masing-masing berpeluang ' + pecahanHTML(1, 2) + ".",
+      hasil: [
+        {label: "Angka (A)", singkat: "A", peluang: 1/2, pecahan: "1/2", peluangTeks: "1/2"},
+        {label: "Gambar (G)", singkat: "G", peluang: 1/2, pecahan: "1/2", peluangTeks: "1/2"}
+      ]
+    },
+    bola: (function(){
+      var total = KONFIGURASI_GURU.bola.reduce(function(s, b){ return s + b.jumlah; }, 0);
+      var daftar = KONFIGURASI_GURU.bola.map(function(b){
+        return b.jumlah + " bola " + b.namaWarna;
+      });
+      var komposisi = daftar.length > 1
+        ? daftar.slice(0, -1).join(", ") + ", dan " + daftar[daftar.length - 1]
+        : daftar[0];
+      return {
+        nama: "Pengambilan Bola",
+        kataKerja: "Ambil",
+        kataRiwayat: "pengambilan bola",
+        catatan: "Kantong berisi " + komposisi + ". Bola yang terambil dikembalikan lagi, jadi peluangnya tetap sama setiap pengambilan.",
+        hasil: KONFIGURASI_GURU.bola.map(function(b){
+          var g = fpb(b.jumlah, total);
+          var sederhana = (b.jumlah / g) + "/" + (total / g);
+          return {label: b.label, singkat: b.singkat,
+                  peluang: b.jumlah / total, pecahan: b.jumlah + "/" + total,
+                  peluangTeks: sederhana === b.jumlah + "/" + total
+                    ? sederhana : b.jumlah + "/" + total + " = " + sederhana,
+                  warna: b.warna};
+        })
+      };
+    })()
+  };
+
+  /* Acak berbobot dari peluang hasil: peluang tiap hasil persis
+     seperti yang tertulis di data (dadu 1/6, koin 1/2, bola 5:3:2). */
+  function acakIndeks(hasil){
+    var r = Math.random();
+    for (var i = 0; i < hasil.length; i++){
+      r -= hasil[i].peluang;
+      if (r < 0) return i;
+    }
+    return hasil.length - 1; /* pengaman sisa pembulatan floating point */
+  }
+
+  /* ============================================================
+     3. Pembuat gambar benda (dadu, koin, bola) sebagai teks HTML.
+     Semua teks di sini berasal dari data internal, bukan masukan
+     pengguna, jadi aman dirangkai sebagai HTML.
+     ============================================================ */
+  var PIPA = {
+    1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8]
+  };
+  function daduHTML(n, kelas){
+    var s = '<div class="dadu' + (kelas ? " " + kelas : "") + '" role="img" aria-label="Mata dadu ' + n + '">';
+    for (var i = 0; i < 9; i++){
+      s += '<span class="titik' + (PIPA[n].indexOf(i) >= 0 ? " on" : "") + '"></span>';
+    }
+    return s + "</div>";
+  }
+  function koinHTML(huruf, kelas){
+    var kata = huruf === "A" ? "Angka" : "Gambar";
+    return '<div class="koin' + (kelas ? " " + kelas : "") + '" role="img" aria-label="Koin sisi ' + kata + '">' +
+           '<span class="huruf">' + huruf + '</span><span class="kata">' + kata + "</span></div>";
+  }
+  function bolaHTML(warna, huruf, nama){
+    return '<div class="bola ' + warna + '" role="img" aria-label="' + nama + '">' + huruf + "</div>";
+  }
+  function visualHasil(jenis, indeks){
+    if (jenis === "dadu") return daduHTML(indeks + 1);
+    if (jenis === "koin") return koinHTML(indeks === 0 ? "A" : "G");
+    var h = PERCOBAAN.bola.hasil[indeks];
+    return bolaHTML(h.warna, h.singkat, h.label);
+  }
+  function titikWarnaHTML(h){
+    return h.warna ? '<span class="titik-warna ' + h.warna + '"></span>' : "";
+  }
+
+  /* ============================================================
+     4. Keadaan (state) tunggal + cache elemen DOM.
+     Semua bagian membaca/menulis lewat objek "keadaan" ini,
+     sehingga tidak ada variabel global yang saling menimpa.
+     ============================================================ */
+  var keadaan = {
+    bagian: 1,
+    selesai: [false, false, false, false, false],
+    modeGuru: false,       /* awal aman: kunci & pembahasan tersembunyi */
+    modeProyektor: false,
+    modeGelap: false,      /* disinkronkan dari data-tema saat mulai */
+    rs:     {jenis: "dadu", kejadian: 0, tampilan: "tabel"},
+    sim:    {jenis: "dadu", data: {}},
+    prediksi: {dadu: null, koin: null, bola: null},
+    hasilPrediksi: {dadu: null, koin: null, bola: null},
+    refleksi: {dadu: null, koin: null, bola: null},
+    grafik: {jenis: "dadu"},
+    konvergensi: {jenis: "dadu", hasil: {dadu: 5, koin: 0, bola: 0}},
+    duaDadu: {jumlah: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], total: 0, terakhir: null},
+    kuis:   {indeks: 0, skor: 0, jawaban: [], terjawab: false, selesai: false}
+  };
+  /* Data satu percobaan simulasi. Selain jumlah akhir, "jejak"
+     mencatat urutan hasil tiap percobaan (satu digit indeks hasil
+     per percobaan) untuk grafik konvergensi. "jejakMulai" adalah
+     nomor percobaan sebelum jejak dimulai dan "dasarJumlah" adalah
+     jumlah kemunculan sampai titik itu, sehingga frekuensi relatif
+     berjalan tetap akurat walaupun jejak dimulai di tengah (mis.
+     progres lama yang hanya menyimpan jumlah akhir). */
+  function dataSimulasiBaru(jenis){
+    return {
+      jumlah: PERCOBAAN[jenis].hasil.map(function(){ return 0; }),
+      total: 0, terakhir: null, riwayat: [],
+      jejak: "", jejakMulai: 0,
+      dasarJumlah: PERCOBAAN[jenis].hasil.map(function(){ return 0; })
+    };
+  }
+  Object.keys(PERCOBAAN).forEach(function(jenis){
+    keadaan.sim.data[jenis] = dataSimulasiBaru(jenis);
+  });
+
+  var dom = {
+    tombolMenu: semua("nav.menu button"),
+    tombolTema: el("tombol-tema"),
+    labelTema: el("label-tema"),
+    tombolProyektor: el("tombol-proyektor"),
+    tombolLayarPenuh: el("tombol-layar-penuh"),
+    tombolCetak: el("tombol-cetak"),
+    tombolGuru: el("tombol-guru"),
+    tombolReset: el("tombol-reset"),
+    statusProgres: el("status-progres"),
+    pengumuman: el("pengumuman"),
+    labelBagian: el("label-bagian"),
+    isiProgress: el("isi-progress"),
+    navBawah: el("nav-bawah"),
+    tombolKembali: el("tombol-kembali"),
+    tombolLanjut: el("tombol-lanjut"),
+    rsJudul: el("rs-judul"),
+    rsPenjelasan: el("rs-penjelasan"),
+    rsVisual: el("rs-visual"),
+    rsTampilan: el("rs-tampilan"),
+    rsKejadian: el("rs-kejadian"),
+    rsHasil: el("rs-hasil"),
+    rsKeterangan: el("rs-keterangan"),
+    simVisual: el("sim-visual"),
+    simTeksHasil: el("sim-teks-hasil"),
+    simTotal: el("sim-total"),
+    simLabelRiwayat: el("sim-label-riwayat"),
+    simRiwayat: el("sim-riwayat"),
+    simCatatan: el("sim-catatan"),
+    simJudulTabel: el("sim-judul-tabel"),
+    simTabel: el("sim-tabel"),
+    simWawasan: el("sim-wawasan"),
+    simKosong: el("sim-kosong"),
+    teksPrediksi: el("teks-prediksi"),
+    pilihanPrediksi: el("pilihan-prediksi"),
+    hasilPrediksi: el("hasil-prediksi"),
+    refleksiPrediksi: el("refleksi-prediksi"),
+    tombolLempar: semua("[data-lempar]"),
+    grafikInfo: el("grafik-info"),
+    grafik: el("grafik"),
+    grafikWawasan: el("grafik-wawasan"),
+    pilihanKonvergensi: el("pilihan-konvergensi"),
+    konvergensiGrafik: el("konvergensi-grafik"),
+    konvergensiWawasan: el("konvergensi-wawasan"),
+    duaDaduHasil: el("dua-dadu-hasil"),
+    histogramDuaDadu: el("histogram-dua-dadu"),
+    duaDaduWawasan: el("dua-dadu-wawasan"),
+    inputPercobaan: el("input-percobaan"),
+    fhJudulTabel: el("fh-judul-tabel"),
+    fhTabel: el("fh-tabel"),
+    kuisKartu: el("kuis-kartu"),
+    kuisPosisi: el("kuis-posisi"),
+    kuisProgress: el("kuis-progress"),
+    kuisSoal: el("kuis-soal"),
+    kuisOpsi: el("kuis-opsi"),
+    kuisUmpan: el("kuis-umpan"),
+    kuisPanelGuru: el("kuis-panel-guru"),
+    kuisLanjut: el("kuis-lanjut"),
+    kuisHasil: el("kuis-hasil"),
+    kuisHasilJudul: el("kuis-hasil-judul"),
+    kuisSkor: el("kuis-skor"),
+    kuisRing: el("kuis-ring"),
+    lingkaranSkor: el("lingkaran-skor"),
+    kuisPesan: el("kuis-pesan"),
+    kuisUlasan: el("kuis-ulasan"),
+    ringkasanIsi: el("ringkasan-isi"),
+    ringkasanCetak: el("ringkasan-cetak")
+  };
+
+  /* Pemasang tab generik: satu-satunya tempat logika aria-pressed
+     tab ditulis. Mengembalikan fungsi sinkron(nilai) untuk menyetel
+     tab aktif dari kode lain (mis. tombol "Tambah Data di Simulasi")
+     tanpa menduplikasi logika. */
+  function pasangTabs(atribut, saatPilih){
+    var tombol = semua("[data-" + atribut + "]");
+    function sinkron(nilai){
+      tombol.forEach(function(b){
+        b.setAttribute("aria-pressed", b.getAttribute("data-" + atribut) === nilai ? "true" : "false");
+      });
+    }
+    tombol.forEach(function(b){
+      b.addEventListener("click", function(){
+        var nilai = b.getAttribute("data-" + atribut);
+        sinkron(nilai);
+        saatPilih(nilai);
+      });
+    });
+    return sinkron;
+  }
+
+
+  var NAMA_BAGIAN = ["", "Pengantar", "Ruang Sampel", "Simulasi", "Peluang Teoretik", "Kuis"];
+  var MAKS_RIWAYAT = 60;            /* riwayat hasil yang disimpan */
+  var MAKS_PERCOBAAN_HARAPAN = 100000;
+
+  /* Pengumuman untuk pembaca layar (aria-live) tanpa mengganggu tampilan. */
+  function umumkan(teks){
+    dom.pengumuman.textContent = "";
+    window.setTimeout(function(){ dom.pengumuman.textContent = teks; }, 30);
+  }
+
+  function gambarTandaSelesai(){
+    dom.tombolMenu.forEach(function(b, i){
+      var selesai = !!keadaan.selesai[i];
+      b.classList.toggle("selesai", selesai);
+      b.setAttribute("aria-label",
+        "Bagian " + (i + 1) + " " + NAMA_BAGIAN[i + 1] + (selesai ? ", sudah selesai" : ""));
+    });
+  }
+  function tandaiSelesai(n){
+    if (keadaan.selesai[n - 1]) return;
+    keadaan.selesai[n - 1] = true;
+    gambarTandaSelesai();
+    simpanProgres();
+  }
+
+  /* ============================================================
+     Progres tersimpan di perangkat (localStorage), satu kunci.
+     Semua akses dibungkus try/catch: bila penyimpanan tidak
+     tersedia atau isinya rusak, media tetap berjalan normal
+     tanpa progres tersimpan. Mode guru sengaja TIDAK disimpan,
+     supaya kunci tidak pernah bocor saat file dibuka kembali.
+     ============================================================ */
+  var KUNCI_PROGRES = "media-peluang-kelas9-progres-v1";
+  var penyimpananTersedia = true;
+  var janganSimpan = false;
+
+  function tandaiPenyimpananGagal(){
+    if (!penyimpananTersedia) return;
+    penyimpananTersedia = false;
+    dom.statusProgres.textContent =
+      "Progres tidak dapat disimpan di perangkat ini, tetapi media tetap dapat dipakai.";
+  }
+
+  function simpanProgres(){
+    if (janganSimpan) return;
+    try {
+      window.localStorage.setItem(KUNCI_PROGRES, JSON.stringify({
+        versi: 1,
+        bagian: keadaan.bagian,
+        selesai: keadaan.selesai,
+        modeProyektor: keadaan.modeProyektor,
+        rs: keadaan.rs,
+        simJenis: keadaan.sim.jenis,
+        simData: keadaan.sim.data,
+        prediksi: keadaan.prediksi,
+        hasilPrediksi: keadaan.hasilPrediksi,
+        refleksi: keadaan.refleksi,
+        grafikJenis: keadaan.grafik.jenis,
+        konvergensi: keadaan.konvergensi,
+        duaDadu: keadaan.duaDadu,
+        banyakPercobaan: bacaBanyakPercobaan(),
+        kuis: {
+          indeks: keadaan.kuis.indeks,
+          jawaban: keadaan.kuis.jawaban,
+          selesai: keadaan.kuis.selesai
+        }
+      }));
+    } catch (e) { tandaiPenyimpananGagal(); }
+  }
+
+  function bulatAman(nilai, min, maks){
+    nilai = Math.floor(Number(nilai));
+    if (!isFinite(nilai)) return null;
+    return jepit(nilai, min, maks);
+  }
+
+  /* Memulihkan progres dengan validasi penuh: nilai di luar
+     rentang dijepit, total & skor dihitung ulang dari data,
+     bukan dipercaya begitu saja dari penyimpanan. */
+  function pulihkanProgres(){
+    var mentah;
+    try { mentah = window.localStorage.getItem(KUNCI_PROGRES); }
+    catch (e) { tandaiPenyimpananGagal(); return false; }
+    if (!mentah) return false;
+    var data;
+    try { data = JSON.parse(mentah); } catch (e) { return false; }
+    if (!data || typeof data !== "object") return false;
+
+    var bagian = bulatAman(data.bagian, 1, TOTAL_BAGIAN + 2); /* +1 ringkasan, +2 pratinjau cetak */
+    if (bagian !== null) keadaan.bagian = bagian;
+    if (Array.isArray(data.selesai)){
+      keadaan.selesai = keadaan.selesai.map(function(_, i){ return data.selesai[i] === true; });
+    }
+    keadaan.modeProyektor = data.modeProyektor === true;
+    if (data.rs && RS[data.rs.jenis]){
+      keadaan.rs.jenis = data.rs.jenis;
+      keadaan.rs.kejadian = bulatAman(data.rs.kejadian, 0, 99) || 0;
+      keadaan.rs.tampilan = data.rs.tampilan === "pohon" ? "pohon" : "tabel";
+    }
+    if (PERCOBAAN[data.simJenis]) keadaan.sim.jenis = data.simJenis;
+    if (PERCOBAAN[data.grafikJenis]) keadaan.grafik.jenis = data.grafikJenis;
+
+    Object.keys(PERCOBAAN).forEach(function(jenis){
+      var tersimpan = data.simData && data.simData[jenis];
+      if (!tersimpan || !Array.isArray(tersimpan.jumlah)) return;
+      var d = keadaan.sim.data[jenis];
+      d.jumlah = PERCOBAAN[jenis].hasil.map(function(_, i){
+        var n = Math.floor(Number(tersimpan.jumlah[i]));
+        return isFinite(n) && n > 0 ? n : 0;
+      });
+      d.total = d.jumlah.reduce(function(s, n){ return s + n; }, 0);
+      var terakhir = bulatAman(tersimpan.terakhir, 0, PERCOBAAN[jenis].hasil.length - 1);
+      d.terakhir = d.total > 0 ? terakhir : null;
+      d.riwayat = Array.isArray(tersimpan.riwayat)
+        ? tersimpan.riwayat.filter(function(idx){
+            return Number.isInteger(idx) && idx >= 0 && idx < PERCOBAAN[jenis].hasil.length;
+          }).slice(-MAKS_RIWAYAT)
+        : [];
+      /* Jejak per percobaan untuk grafik konvergensi. Progres lama
+         tidak punya jejak: garis dimulai dari jumlah akhir yang
+         tersimpan (dasar), lalu percobaan baru dicatat sesudahnya.
+         Jejak yang tidak konsisten dengan jumlah akhir dibuang
+         dengan cara yang sama, bukan dipercaya begitu saja. */
+      var jejakSah = typeof tersimpan.jejak === "string" &&
+        Number.isInteger(tersimpan.jejakMulai) && tersimpan.jejakMulai >= 0 &&
+        Array.isArray(tersimpan.dasarJumlah) &&
+        tersimpan.jejakMulai + tersimpan.jejak.length === d.total;
+      if (jejakSah){
+        var hitungJejak = PERCOBAAN[jenis].hasil.map(function(_, i){
+          var n = Math.floor(Number(tersimpan.dasarJumlah[i]));
+          return isFinite(n) && n > 0 ? n : 0;
+        });
+        for (var c = 0; c < tersimpan.jejak.length; c++){
+          var digit = tersimpan.jejak.charCodeAt(c) - 48;
+          if (digit < 0 || digit >= PERCOBAAN[jenis].hasil.length){ jejakSah = false; break; }
+          hitungJejak[digit]++;
+        }
+        if (jejakSah){
+          jejakSah = hitungJejak.every(function(n, i){ return n === d.jumlah[i]; });
+        }
+        if (jejakSah){
+          d.jejak = tersimpan.jejak;
+          d.jejakMulai = tersimpan.jejakMulai;
+          d.dasarJumlah = PERCOBAAN[jenis].hasil.map(function(_, i){
+            var n = Math.floor(Number(tersimpan.dasarJumlah[i]));
+            return isFinite(n) && n > 0 ? n : 0;
+          });
+        }
+      }
+      if (!jejakSah){
+        d.jejak = "";
+        d.jejakMulai = d.total;
+        d.dasarJumlah = d.jumlah.slice();
+      }
+      var dugaan = data.prediksi ? data.prediksi[jenis] : null;
+      keadaan.prediksi[jenis] =
+        Number.isInteger(dugaan) && dugaan >= 0 && dugaan < PERCOBAAN[jenis].hasil.length
+          ? dugaan : null;
+      var pesan = data.hasilPrediksi ? data.hasilPrediksi[jenis] : null;
+      keadaan.hasilPrediksi[jenis] = typeof pesan === "string" ? pesan : null;
+      var jawabanRefleksi = data.refleksi ? data.refleksi[jenis] : null;
+      keadaan.refleksi[jenis] =
+        Number.isInteger(jawabanRefleksi) && jawabanRefleksi >= 0 && jawabanRefleksi <= 2
+          ? jawabanRefleksi : null;
+    });
+
+    if (data.konvergensi && PERCOBAAN[data.konvergensi.jenis]){
+      keadaan.konvergensi.jenis = data.konvergensi.jenis;
+      Object.keys(PERCOBAAN).forEach(function(jenis){
+        var pilihan = data.konvergensi.hasil ? data.konvergensi.hasil[jenis] : null;
+        if (Number.isInteger(pilihan) && pilihan >= 0 &&
+            pilihan < PERCOBAAN[jenis].hasil.length){
+          keadaan.konvergensi.hasil[jenis] = pilihan;
+        }
+      });
+    }
+    if (data.duaDadu && Array.isArray(data.duaDadu.jumlah)){
+      keadaan.duaDadu.jumlah = keadaan.duaDadu.jumlah.map(function(_, i){
+        var n = Math.floor(Number(data.duaDadu.jumlah[i]));
+        return isFinite(n) && n > 0 ? n : 0;
+      });
+      keadaan.duaDadu.total = keadaan.duaDadu.jumlah.reduce(function(s, n){
+        return s + n;
+      }, 0);
+      var pasangan = data.duaDadu.terakhir;
+      keadaan.duaDadu.terakhir =
+        keadaan.duaDadu.total > 0 && Array.isArray(pasangan) &&
+        Number.isInteger(pasangan[0]) && pasangan[0] >= 1 && pasangan[0] <= 6 &&
+        Number.isInteger(pasangan[1]) && pasangan[1] >= 1 && pasangan[1] <= 6
+          ? [pasangan[0], pasangan[1]] : null;
+    }
+
+    var banyak = bulatAman(data.banyakPercobaan, 1, MAKS_PERCOBAAN_HARAPAN);
+    if (banyak !== null) dom.inputPercobaan.value = banyak;
+
+    if (data.kuis && Array.isArray(data.kuis.jawaban)){
+      keadaan.kuis.jawaban = KUIS.map(function(q, i){
+        var j = data.kuis.jawaban[i];
+        return Number.isInteger(j) && j >= 0 && j < q.opsi.length ? j : undefined;
+      });
+      keadaan.kuis.skor = KUIS.reduce(function(s, q, i){
+        return s + (keadaan.kuis.jawaban[i] === q.kunci ? 1 : 0);
+      }, 0);
+      keadaan.kuis.indeks = bulatAman(data.kuis.indeks, 0, KUIS.length - 1) || 0;
+      keadaan.kuis.selesai = data.kuis.selesai === true &&
+        keadaan.kuis.jawaban.every(function(j){ return typeof j === "number"; });
+    }
+    return true;
+  }
+
+  /* ============================================================
+     5. Navigasi antar bagian
+     ============================================================ */
+  var TOTAL_BAGIAN = dom.tombolMenu.length;
+
+  /* Bagian TOTAL_BAGIAN+1 adalah layar ringkasan akhir: penutup di
+     luar lima menu utama, dibuka dari hasil kuis atau tombol Lanjut
+     di Bagian Kuis. Menu tidak menandai apa pun sebagai aktif. */
+  function tampilBagian(n, fokus){
+    n = jepit(Math.round(n) || 1, 1, TOTAL_BAGIAN + 2);
+    keadaan.bagian = n;
+    for (var i = 1; i <= TOTAL_BAGIAN + 2; i++){
+      el("bagian-" + i).classList.toggle("aktif", i === n);
+    }
+    dom.tombolMenu.forEach(function(b){
+      if (Number(b.getAttribute("data-ke")) === n) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    dom.labelBagian.textContent = n === TOTAL_BAGIAN + 1 ? "Ringkasan Akhir"
+      : n === TOTAL_BAGIAN + 2 ? "Pratinjau Cetak"
+      : "Bagian " + n + " dari " + TOTAL_BAGIAN;
+    dom.isiProgress.style.width =
+      (Math.min(n, TOTAL_BAGIAN) / TOTAL_BAGIAN * 100) + "%";
+
+    dom.navBawah.classList.toggle("sembunyi", n === 1 || n === TOTAL_BAGIAN + 2);
+    dom.tombolKembali.innerHTML = "&larr; Kembali" + (n > 1 ? " ke " + NAMA_BAGIAN[n - 1] : "");
+    dom.tombolLanjut.classList.toggle("sembunyi", n > TOTAL_BAGIAN);
+    if (n < TOTAL_BAGIAN){
+      dom.tombolLanjut.innerHTML = "Lanjut ke " + NAMA_BAGIAN[n + 1] + " &rarr;";
+    } else if (n === TOTAL_BAGIAN){
+      dom.tombolLanjut.innerHTML = "Lanjut ke Ringkasan Akhir &rarr;";
+    }
+    if (n === TOTAL_BAGIAN + 1) gambarRingkasanAkhir();
+    if (n === TOTAL_BAGIAN + 2){
+      isiRingkasanCetak();
+      el("pratinjau-isi").innerHTML = dom.ringkasanCetak.innerHTML;
+    }
+    if (n === 4){
+      gambarGrafik(); /* grafik selalu memakai data simulasi terbaru */
+      gambarDuaDadu();
+      tandaiSelesai(4);
+    }
+    simpanProgres();
+    gulirKeAtas();
+    if (fokus){
+      var judul = el("judul-" + n);
+      if (judul) judul.focus({preventScroll: true});
+    }
+  }
+  dom.tombolMenu.forEach(function(b){
+    b.addEventListener("click", function(){
+      tampilBagian(Number(b.getAttribute("data-ke")), true);
+    });
+  });
+  dom.tombolKembali.addEventListener("click", function(){
+    tampilBagian(keadaan.bagian - 1, true);
+  });
+  dom.tombolLanjut.addEventListener("click", function(){
+    tampilBagian(keadaan.bagian + 1, true);
+  });
+  el("tombol-mulai").addEventListener("click", function(){
+    tandaiSelesai(1);
+    tampilBagian(2, true);
+  });
+
+  /* Mode gelap/terang. Pilihan murid disimpan dengan kunci
+     terpisah dari progres: mengganti tema tidak menyentuh progres
+     belajar, dan "Mulai dari awal" tidak menghapus pilihan tema.
+     Tema awal sudah ditentukan skrip kecil di <head> (pilihan
+     tersimpan, atau preferensi perangkat bila belum ada pilihan);
+     di sini keadaan dan tombolnya disinkronkan. Bila murid belum
+     pernah memilih, tema mengikuti perubahan preferensi perangkat;
+     sekali murid memilih sendiri, pilihannya yang menang. */
+  var KUNCI_TEMA = "media-peluang-kelas9-tema-v1";
+  function pilihanTemaTersimpan(){
+    try {
+      var t = window.localStorage.getItem(KUNCI_TEMA);
+      return (t === "gelap" || t === "terang") ? t : null;
+    } catch (e) { return null; }
+  }
+  function terapkanTema(gelap){
+    keadaan.modeGelap = !!gelap;
+    document.documentElement.setAttribute("data-tema",
+      keadaan.modeGelap ? "gelap" : "terang");
+    document.documentElement.style.colorScheme =
+      keadaan.modeGelap ? "dark" : "light";
+    dom.tombolTema.setAttribute("aria-pressed",
+      keadaan.modeGelap ? "true" : "false");
+    dom.labelTema.textContent =
+      keadaan.modeGelap ? "Mode gelap: aktif" : "Mode gelap";
+  }
+  (function sinkronTemaAwal(){
+    var awal = document.documentElement.getAttribute("data-tema");
+    if (awal !== "gelap" && awal !== "terang"){
+      awal = pilihanTemaTersimpan() ||
+        ((window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches)
+          ? "gelap" : "terang");
+    }
+    terapkanTema(awal === "gelap");
+  })();
+  dom.tombolTema.addEventListener("click", function(){
+    terapkanTema(!keadaan.modeGelap);
+    try {
+      window.localStorage.setItem(KUNCI_TEMA,
+        keadaan.modeGelap ? "gelap" : "terang");
+    } catch (e) { /* tema tetap berlaku selama halaman dibuka */ }
+    umumkan(keadaan.modeGelap
+      ? "Mode gelap aktif. Tekan tombol Mode gelap lagi untuk kembali ke mode terang."
+      : "Mode terang aktif.");
+  });
+  if (window.matchMedia){
+    var kueriTemaSistem = window.matchMedia("(prefers-color-scheme: dark)");
+    var ikutiTemaSistem = function(e){
+      if (!pilihanTemaTersimpan()) terapkanTema(e.matches);
+    };
+    if (kueriTemaSistem.addEventListener)
+      kueriTemaSistem.addEventListener("change", ikutiTemaSistem);
+    else if (kueriTemaSistem.addListener)
+      kueriTemaSistem.addListener(ikutiTemaSistem);
+  }
+
+  /* Mode proyektor & mode guru (kunci kuis). */
+  function terapkanModeProyektor(){
+    document.body.classList.toggle("mode-proyektor", keadaan.modeProyektor);
+    dom.tombolProyektor.setAttribute("aria-pressed", keadaan.modeProyektor ? "true" : "false");
+    dom.tombolProyektor.textContent =
+      keadaan.modeProyektor ? "Mode proyektor: aktif" : "Mode proyektor";
+  }
+  dom.tombolProyektor.addEventListener("click", function(){
+    keadaan.modeProyektor = !keadaan.modeProyektor;
+    terapkanModeProyektor();
+    simpanProgres();
+    umumkan(keadaan.modeProyektor
+      ? "Mode proyektor aktif. Teks diperbesar dan kontras dinaikkan."
+      : "Mode proyektor dimatikan.");
+  });
+  dom.tombolGuru.addEventListener("click", function(){
+    keadaan.modeGuru = !keadaan.modeGuru;
+    dom.tombolGuru.setAttribute("aria-pressed", keadaan.modeGuru ? "true" : "false");
+    dom.tombolGuru.textContent = keadaan.modeGuru
+      ? "Mode guru: kunci ditampilkan" : "Mode guru: kunci tersembunyi";
+    gambarPanelGuru();
+    umumkan(keadaan.modeGuru
+      ? "Mode guru aktif. Kunci dan pembahasan soal yang sedang tampil ditampilkan."
+      : "Mode guru dimatikan. Kunci dan pembahasan disembunyikan.");
+  });
+
+  /* Mulai dari awal: dua kali klik agar tidak terhapus tanpa sengaja. */
+  var resetMenunggu = false;
+  var resetTimer = null;
+  function batalkanReset(){
+    resetMenunggu = false;
+    if (resetTimer) window.clearTimeout(resetTimer);
+    dom.tombolReset.textContent = "Mulai dari awal";
+    dom.tombolReset.classList.remove("menunggu-konfirmasi");
+  }
+  dom.tombolReset.addEventListener("click", function(){
+    if (!resetMenunggu){
+      resetMenunggu = true;
+      dom.tombolReset.textContent = "Klik lagi untuk menghapus progres";
+      dom.tombolReset.classList.add("menunggu-konfirmasi");
+      umumkan("Klik tombol itu sekali lagi untuk menghapus semua progres dan mulai dari awal.");
+      resetTimer = window.setTimeout(batalkanReset, 6000);
+      return;
+    }
+    batalkanReset();
+    janganSimpan = true;
+    try { window.localStorage.removeItem(KUNCI_PROGRES); }
+    catch (e) { tandaiPenyimpananGagal(); }
+    keadaan.selesai = [false, false, false, false, false];
+    keadaan.rs = {jenis: "dadu", kejadian: 0, tampilan: "tabel"};
+    keadaan.sim.jenis = "dadu";
+    Object.keys(PERCOBAAN).forEach(function(jenis){
+      keadaan.sim.data[jenis] = dataSimulasiBaru(jenis);
+      keadaan.prediksi[jenis] = null;
+      keadaan.hasilPrediksi[jenis] = null;
+      keadaan.refleksi[jenis] = null;
+    });
+    keadaan.grafik.jenis = "dadu";
+    keadaan.konvergensi = {jenis: "dadu", hasil: {dadu: 5, koin: 0, bola: 0}};
+    keadaan.duaDadu = {
+      jumlah: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], total: 0, terakhir: null
+    };
+    keadaan.kuis = {indeks: 0, skor: 0, jawaban: [], terjawab: false, selesai: false};
+    keadaan.modeGuru = false;
+    keadaan.modeProyektor = false;
+    dom.tombolGuru.setAttribute("aria-pressed", "false");
+    dom.tombolGuru.textContent = "Mode guru: kunci tersembunyi";
+    terapkanModeProyektor();
+    dom.inputPercobaan.value = 60;
+    sinkronTabRS("dadu");
+    sinkronTabTampilanRS("tabel");
+    sinkronTabSimulasi("dadu");
+    sinkronTabGrafik("dadu");
+    sinkronTabKonvergensi("dadu");
+    gambarTandaSelesai();
+    gambarRuangSampel();
+    gambarSimulasi(false);
+    gambarGrafik();
+    gambarDuaDadu();
+    dom.kuisHasil.classList.add("sembunyi");
+    dom.kuisKartu.classList.remove("sembunyi");
+    gambarSoal(false);
+    tampilBagian(1, false);
+    janganSimpan = false;
+    try { window.localStorage.removeItem(KUNCI_PROGRES); } catch (e) {}
+    if (penyimpananTersedia){
+      dom.statusProgres.textContent = "Progres tersimpan otomatis di perangkat ini.";
+    }
+    umumkan("Semua progres dihapus. Kita mulai dari awal.");
+  });
+
+  /* ============================================================
+     6. Ruang Sampel
+     Render penuh (gambarRuangSampel) hanya saat percobaan berganti.
+     Memilih kejadian hanya memperbarui sorotan (sorotKejadian),
+     sehingga tombol yang sedang difokuskan tidak dihancurkan.
+     ============================================================ */
+  function hasilDuaDadu(syarat){
+    var a = [];
+    for (var i = 1; i <= 6; i++)
+      for (var j = 1; j <= 6; j++)
+        if (syarat(i, j)) a.push(i + "," + j);
+    return a;
+  }
+  function hasilDaduKoin(syarat){
+    var a = [];
+    ["A", "G"].forEach(function(sisi){
+      for (var n = 1; n <= 6; n++)
+        if (syarat(n, sisi)) a.push(n + sisi);
+    });
+    return a;
+  }
+  /* Diagram pohon: representasi kedua dari ruang sampel yang sama.
+     Daunnya memakai data-rs-benda yang sama persis dengan tabel,
+     sehingga sorotan kejadian bekerja pada kedua tampilan. */
+  function daunPohon(kunci, label, keterangan){
+    return '<div class="benda daun" data-rs-benda="' + kunci + '">' +
+      '<span class="label-daun">' + label + "</span>" +
+      '<span class="keterangan-daun">' + keterangan + "</span></div>";
+  }
+  function pohonDuaKoin(){
+    var namaSisi = {A: "Angka", G: "Gambar"};
+    var s = '<div class="pohon" role="group" aria-label="Diagram pohon dua koin. Cabang pertama adalah koin pertama, cabang kedua adalah koin kedua. Hasil akhirnya AA, AG, GA, dan GG.">' +
+      '<p class="pohon-tahap-label">Tahap 1: koin pertama &rarr; Tahap 2: koin kedua &rarr; Hasil akhir</p>' +
+      '<div class="pohon-akar">Mulai</div>';
+    ["A", "G"].forEach(function(pertama){
+      s += '<div class="pohon-cabang"><div class="pohon-simpul">' + koinHTML(pertama, "kecil") +
+        '<span class="nama-simpul">Koin pertama:<br />' + namaSisi[pertama] +
+        ' (<span class="m">' + pertama + "</span>)</span></div>" +
+        '<div class="pohon-daun">';
+      ["A", "G"].forEach(function(kedua){
+        s += daunPohon(pertama + kedua,
+          '<span class="m">' + pertama + kedua + "</span>",
+          namaSisi[pertama] + " lalu " + namaSisi[kedua]);
+      });
+      s += "</div></div>";
+    });
+    return s + "</div>";
+  }
+  function pohonDaduKoin(){
+    var namaSisi = {A: "Angka", G: "Gambar"};
+    var s = '<div class="pohon" role="group" aria-label="Diagram pohon satu dadu dan satu koin. Cabang pertama adalah sisi koin, cabang kedua adalah mata dadu. Hasil akhirnya sama dengan tabel: (1, A) sampai (6, A) dan (1, G) sampai (6, G).">' +
+      '<p class="pohon-tahap-label">Tahap 1: sisi koin &rarr; Tahap 2: mata dadu &rarr; Hasil akhir</p>' +
+      '<div class="pohon-akar">Mulai</div>';
+    ["A", "G"].forEach(function(sisi){
+      s += '<div class="pohon-cabang"><div class="pohon-simpul">' + koinHTML(sisi, "kecil") +
+        '<span class="nama-simpul">Sisi koin:<br />' + namaSisi[sisi] +
+        ' (<span class="m">' + sisi + "</span>)</span></div>" +
+        '<div class="pohon-daun banyak">';
+      for (var n = 1; n <= 6; n++){
+        s += daunPohon(n + sisi,
+          '<span class="notasi">(' + n + ', <span class="m">' + sisi + "</span>)</span>",
+          "Mata " + n + ", " + namaSisi[sisi]);
+      }
+      s += "</div></div>";
+    });
+    return s + "</div>";
+  }
+  var RS = {
+    dadu: {
+      judul: "Satu dadu dilempar sekali",
+      penjelasan: 'Dadu mempunyai 6 mata, jadi ada 6 hasil yang mungkin. Semuanya membentuk ruang sampel <span class="m">S</span>.',
+      ruangSampel: "{1, 2, 3, 4, 5, 6}",
+      nS: 6,
+      benda: function(){
+        var s = "";
+        for (var n = 1; n <= 6; n++){
+          s += '<div class="benda" data-rs-benda="' + n + '">' + daduHTML(n) +
+               '<span class="nama">Mata ' + n + "</span></div>";
+        }
+        return s;
+      },
+      kejadian: [
+        {nama: "Mata genap", anggota: [2, 4, 6], himpunan: "{2, 4, 6}"},
+        {nama: "Mata ganjil", anggota: [1, 3, 5], himpunan: "{1, 3, 5}"},
+        {nama: "Mata 6", anggota: [6], himpunan: "{6}"},
+        {nama: "Mata lebih dari 4", anggota: [5, 6], himpunan: "{5, 6}"}
+      ]
+    },
+    koin: {
+      judul: "Dua koin dilempar bersamaan",
+      penjelasan: 'Setiap koin bisa muncul Angka (<span class="m">A</span>) atau Gambar (<span class="m">G</span>). Gabungan kedua koin menghasilkan 4 hasil yang mungkin. Urutan penting: <span class="m">AG</span> berbeda dengan <span class="m">GA</span>.',
+      ruangSampel: "{AA, AG, GA, GG}",
+      nS: 4,
+      benda: function(){
+        var s = "";
+        ["AA", "AG", "GA", "GG"].forEach(function(p){
+          s += '<div class="benda" data-rs-benda="' + p + '"><div class="pasangan">' +
+               koinHTML(p[0]) + koinHTML(p[1]) + '</div><span class="nama"><span class="m">' + p + "</span></span></div>";
+        });
+        return s;
+      },
+      pohon: pohonDuaKoin,
+      kejadian: [
+        {nama: "Tepat satu angka", anggota: ["AG", "GA"], himpunan: "{AG, GA}"},
+        {nama: "Keduanya angka", anggota: ["AA"], himpunan: "{AA}"},
+        {nama: "Keduanya gambar", anggota: ["GG"], himpunan: "{GG}"},
+        {nama: "Minimal satu angka", anggota: ["AA", "AG", "GA"], himpunan: "{AA, AG, GA}"}
+      ]
+    },
+    duaDadu: {
+      judul: "Dua dadu dilempar bersamaan",
+      penjelasan: 'Dadu pertama mempunyai 6 kemungkinan dan dadu kedua juga 6 kemungkinan, jadi seluruhnya ada <span class="m rm">6<span class="op">&times;</span>6<span class="op">=</span>36</span> hasil. Hasil ditulis sebagai pasangan (dadu pertama, dadu kedua). Urutan penting: <span class="notasi">(1, 2)</span> berbeda dengan <span class="notasi">(2, 1)</span>. Pada tabel, baris menunjukkan dadu pertama dan kolom menunjukkan dadu kedua.',
+      ruangSampel: "{(1,1), (1,2), \u2026, (6,6)}",
+      nS: 36,
+      benda: function(){
+        var s = '<div class="tabel-rs"><div class="grid-rs grid-dadu2" role="group" aria-label="Tabel 36 hasil dua dadu. Baris adalah dadu pertama, kolom adalah dadu kedua.">';
+        s += '<div class="kepala-sel sudut" aria-hidden="true">Dadu 1 \\ Dadu 2</div>';
+        for (var j = 1; j <= 6; j++) s += '<div class="kepala-sel" aria-hidden="true">' + j + "</div>";
+        for (var i = 1; i <= 6; i++){
+          s += '<div class="kepala-sel" aria-hidden="true">' + i + "</div>";
+          for (var k = 1; k <= 6; k++){
+            var cara = 6 - Math.abs(i + k - 7); /* banyak pasangan untuk jumlah ini */
+            s += '<div class="benda sel-rs panas-' + cara + '" data-rs-benda="' + i + "," + k + '">' +
+                 '<div class="pasangan-dadu">' + daduHTML(i, "kecil") + daduHTML(k, "kecil") + "</div>" +
+                 '<span class="nama"><span class="notasi">(' + i + ", " + k + ")</span></span>" +
+                 '<span class="jumlah">jumlah ' + (i + k) + "</span></div>";
+          }
+        }
+        return s + "</div></div>";
+      },
+      kejadian: [
+        {nama: "Jumlah mata 7",
+         anggota: hasilDuaDadu(function(i, j){ return i + j === 7; }),
+         himpunan: "{(1,6), (2,5), (3,4), (4,3), (5,2), (6,1)}"},
+        {nama: "Mata kembar",
+         anggota: hasilDuaDadu(function(i, j){ return i === j; }),
+         himpunan: "{(1,1), (2,2), (3,3), (4,4), (5,5), (6,6)}"},
+        {nama: "Jumlah mata genap",
+         anggota: hasilDuaDadu(function(i, j){ return (i + j) % 2 === 0; }),
+         himpunan: "{(1,1), (1,3), (1,5), (2,2), (2,4), (2,6), (3,1), (3,3), (3,5), (4,2), (4,4), (4,6), (5,1), (5,3), (5,5), (6,2), (6,4), (6,6)}"},
+        {nama: "Minimal satu mata 6",
+         anggota: hasilDuaDadu(function(i, j){ return i === 6 || j === 6; }),
+         himpunan: "{(6,1), (6,2), (6,3), (6,4), (6,5), (6,6), (1,6), (2,6), (3,6), (4,6), (5,6)}"}
+      ]
+    },
+    daduKoin: {
+      judul: "Satu dadu dan satu koin dilempar bersamaan",
+      penjelasan: 'Dadu mempunyai 6 kemungkinan mata dan koin mempunyai 2 kemungkinan sisi, jadi seluruhnya ada <span class="m rm">6<span class="op">&times;</span>2<span class="op">=</span>12</span> hasil. Hasil ditulis sebagai pasangan (mata dadu, sisi koin), misalnya <span class="notasi">(4, <span class="m">A</span>)</span> artinya mata 4 dan sisi Angka. Pada tabel, baris menunjukkan sisi koin dan kolom menunjukkan mata dadu.',
+      ruangSampel: "{(1,A), (2,A), (3,A), (4,A), (5,A), (6,A), (1,G), (2,G), (3,G), (4,G), (5,G), (6,G)}",
+      nS: 12,
+      benda: function(){
+        var s = '<div class="tabel-rs"><div class="grid-rs grid-dadu-koin" role="group" aria-label="Tabel 12 hasil satu dadu dan satu koin. Baris adalah sisi koin, kolom adalah mata dadu.">';
+        s += '<div class="kepala-sel sudut" aria-hidden="true">Koin \\ Dadu</div>';
+        for (var n = 1; n <= 6; n++) s += '<div class="kepala-sel" aria-hidden="true">' + n + "</div>";
+        ["A", "G"].forEach(function(sisi){
+          s += '<div class="kepala-sel" aria-hidden="true">' + sisi + "</div>";
+          for (var m = 1; m <= 6; m++){
+            s += '<div class="benda sel-rs" data-rs-benda="' + m + sisi + '">' +
+                 '<div class="pasangan-dadu-koin">' + daduHTML(m, "kecil") + koinHTML(sisi, "kecil") + "</div>" +
+                 '<span class="nama"><span class="notasi">(' + m + ', <span class="m">' + sisi + "</span>)</span></span></div>";
+          }
+        });
+        return s + "</div></div>";
+      },
+      pohon: pohonDaduKoin,
+      kejadian: [
+        {nama: "Muncul sisi Angka",
+         anggota: hasilDaduKoin(function(n, sisi){ return sisi === "A"; }),
+         himpunan: "{(1,A), (2,A), (3,A), (4,A), (5,A), (6,A)}"},
+        {nama: "Mata dadu genap",
+         anggota: hasilDaduKoin(function(n){ return n % 2 === 0; }),
+         himpunan: "{(2,A), (4,A), (6,A), (2,G), (4,G), (6,G)}"},
+        {nama: "Mata genap dan sisi Angka",
+         anggota: hasilDaduKoin(function(n, sisi){ return n % 2 === 0 && sisi === "A"; }),
+         himpunan: "{(2,A), (4,A), (6,A)}"},
+        {nama: "Mata 6 dan sisi Gambar",
+         anggota: hasilDaduKoin(function(n, sisi){ return n === 6 && sisi === "G"; }),
+         himpunan: "{(6,G)}"}
+      ]
+    },
+    bola: (function(){
+      var total = KONFIGURASI_GURU.bola.reduce(function(s, b){ return s + b.jumlah; }, 0);
+      var daftar = KONFIGURASI_GURU.bola.map(function(b){
+        return b.jumlah + " bola " + b.namaWarna;
+      });
+      var komposisi = daftar.length > 1
+        ? daftar.slice(0, -1).join(", ") + ", dan " + daftar[daftar.length - 1]
+        : daftar[0];
+      return {
+        judul: "Mengambil satu bola dari kantong",
+        penjelasan: "Kantong berisi " + komposisi + ". Seluruhnya ada " + total +
+          " bola, jadi ruang sampelnya berisi " + total + " bola.",
+        ruangSampel: "{" + KONFIGURASI_GURU.bola.map(function(b){
+          return b.jumlah + " " + b.namaWarna;
+        }).join(", ") + "}",
+        nS: total,
+        benda: function(){
+          var s = "";
+          KONFIGURASI_GURU.bola.forEach(function(b){
+            for (var i = 1; i <= b.jumlah; i++){
+              s += '<div class="benda" data-rs-benda="' + b.warna + '">' +
+                   bolaHTML(b.warna, b.singkat, b.label) +
+                   '<span class="nama">' + b.namaWarna.charAt(0).toUpperCase() +
+                   b.namaWarna.slice(1) + " " + i + "</span></div>";
+            }
+          });
+          return s;
+        },
+        /* nA ditulis eksplisit karena satu warna mewakili banyak bola. */
+        kejadian: KONFIGURASI_GURU.bola.map(function(b){
+          return {nama: "Terambil " + b.label.toLowerCase(), anggota: [b.warna],
+                  nA: b.jumlah, himpunan: "{" + b.jumlah + " " + b.label.toLowerCase() + "}"};
+        })
+      };
+    })()
+  };
+
+  function gambarRuangSampel(){
+    var data = RS[keadaan.rs.jenis];
+    dom.rsJudul.textContent = data.judul;
+    dom.rsPenjelasan.innerHTML = data.penjelasan; /* penjelasan memuat notasi */
+    /* Pilihan Tabel / Diagram Pohon hanya untuk percobaan dua tahap
+       yang mempunyai diagram pohon; percobaan lain selalu tabel. */
+    dom.rsTampilan.classList.toggle("sembunyi", !data.pohon);
+    dom.rsVisual.innerHTML =
+      data.pohon && keadaan.rs.tampilan === "pohon" ? data.pohon() : data.benda();
+    /* Keterangan heatmap hanya untuk tabel dua dadu, menempel di bawah tabel. */
+    dom.rsKeterangan.innerHTML = keadaan.rs.jenis === "duaDadu"
+      ? '<div class="kotak-hasil keterangan-heatmap">' +
+        "<b>Membaca kepekatan warna (heatmap):</b> semakin pekat warna sel, semakin banyak " +
+        "pasangan yang menghasilkan jumlah tersebut. Diagonal tengah jumlah 7 paling pekat " +
+        "karena mempunyai 6 pasangan, sedangkan jumlah 2 dan 12 paling pucat karena hanya " +
+        "mempunyai 1 pasangan. Setiap sel tetap berpeluang sama, yaitu " + pecahanHTML(1, 36) +
+        "; yang berbeda adalah banyak pasangan untuk jumlahnya. Kejadian terpilih ditandai " +
+        "warna kuning, garis tepi tebal, dan tanda centang \u2713." +
+        '<div class="skala-heatmap" aria-hidden="true"><span>1 cara</span>' +
+        [1, 2, 3, 4, 5, 6].map(function(c){
+          return '<span class="kotak-panas panas-' + c + '">' + c + "</span>";
+        }).join("") + "<span>6 cara (jumlah 7)</span></div></div>"
+      : "";
+    dom.rsKejadian.innerHTML = data.kejadian.map(function(k, i){
+      return '<button type="button" data-kejadian="' + i + '" aria-pressed="false">' + k.nama + "</button>";
+    }).join("");
+    sorotKejadian();
+  }
+
+  function sorotKejadian(){
+    var data = RS[keadaan.rs.jenis];
+    keadaan.rs.kejadian = jepit(keadaan.rs.kejadian, 0, data.kejadian.length - 1);
+    var k = data.kejadian[keadaan.rs.kejadian];
+    var anggota = k.anggota.map(String);
+
+    semua("[data-kejadian]", dom.rsKejadian).forEach(function(b){
+      b.setAttribute("aria-pressed",
+        Number(b.getAttribute("data-kejadian")) === keadaan.rs.kejadian ? "true" : "false");
+    });
+    semua("[data-rs-benda]", dom.rsVisual).forEach(function(benda){
+      var cocok = anggota.indexOf(benda.getAttribute("data-rs-benda")) >= 0;
+      benda.classList.toggle("sorot", cocok);
+      benda.classList.toggle("redup", !cocok);
+    });
+    var nA = (typeof k.nA === "number") ? k.nA : k.anggota.length;
+    dom.rsHasil.innerHTML =
+      'Ruang sampel <b><span class="m">S<span class="op">=</span></span>' + himpunanHTML(data.ruangSampel) +
+      '</b>, jadi <b><span class="m">n(S)<span class="op">=</span></span><span class="m rm">' + data.nS + "</span></b>.<br />" +
+      'Kejadian <b><span class="m">A<span class="op">=</span></span>' + k.nama.toLowerCase() +
+      '</b> <span class="m"><span class="op">=</span></span> ' + himpunanHTML(k.himpunan) +
+      ', jadi <b><span class="m">n(A)<span class="op">=</span></span><span class="m rm">' + nA + "</span></b>.";
+  }
+
+  var sinkronTabRS = pasangTabs("rs", function(jenis){
+    keadaan.rs.jenis = jenis;
+    keadaan.rs.kejadian = 0;
+    gambarRuangSampel();
+    simpanProgres();
+  });
+  var sinkronTabTampilanRS = pasangTabs("rs-tampilan", function(tampilan){
+    keadaan.rs.tampilan = tampilan === "pohon" ? "pohon" : "tabel";
+    gambarRuangSampel();
+    simpanProgres();
+    umumkan(keadaan.rs.tampilan === "pohon"
+      ? "Ruang sampel ditampilkan sebagai diagram pohon."
+      : "Ruang sampel ditampilkan sebagai tabel.");
+  });
+  /* Delegasi: satu pendengar untuk semua tombol kejadian,
+     berapa pun jumlahnya dan sesering apa pun dirender ulang. */
+  dom.rsKejadian.addEventListener("click", function(e){
+    var tombol = e.target.closest ? e.target.closest("[data-kejadian]") : null;
+    if (!tombol) return;
+    keadaan.rs.kejadian = Number(tombol.getAttribute("data-kejadian"));
+    sorotKejadian();
+    tandaiSelesai(2);
+    simpanProgres();
+  });
+
+  /* ============================================================
+     7. Simulasi
+     ============================================================ */
+  var TAMPIL_RIWAYAT = 15; /* ditampilkan */
+
+  function gambarSimulasi(animasi){
+    var p = PERCOBAAN[keadaan.sim.jenis];
+    var d = keadaan.sim.data[keadaan.sim.jenis];
+    dom.simCatatan.innerHTML = p.catatan; /* catatan memuat notasi pecahan */
+    dom.simTotal.textContent = d.total;
+    dom.simJudulTabel.textContent = "Hasil Simulasi " + p.nama;
+
+    if (d.terakhir === null){
+      dom.simVisual.innerHTML = "";
+      dom.simTeksHasil.textContent = "Belum ada percobaan. Tekan tombol di bawah untuk mulai.";
+    } else {
+      dom.simVisual.innerHTML = visualHasil(keadaan.sim.jenis, d.terakhir);
+      var bendaTerakhir = dom.simVisual.firstElementChild;
+      if (animasi && bendaTerakhir) bendaTerakhir.classList.add("pop");
+      dom.simTeksHasil.textContent = "Hasil terakhir: " + p.hasil[d.terakhir].label;
+    }
+
+    /* Label di atas deretan riwayat: hanya tampil bila sudah ada hasil,
+       dan bunyinya menyesuaikan bila yang ditampilkan hanya hasil terakhir. */
+    dom.simLabelRiwayat.hidden = d.total === 0;
+    dom.simLabelRiwayat.textContent = d.total > TAMPIL_RIWAYAT
+      ? TAMPIL_RIWAYAT + " hasil " + p.kataRiwayat + " terakhir (kiri = lebih dulu, kanan = paling akhir)"
+      : "Hasil tiap " + p.kataRiwayat + " (kiri = pertama, kanan = terakhir)";
+
+    dom.simRiwayat.innerHTML = d.riwayat.slice(-TAMPIL_RIWAYAT).map(function(idx){
+      var h = p.hasil[idx];
+      return "<span" + (h.warna ? ' class="' + h.warna + '"' : "") + ">" + h.singkat + "</span>";
+    }).join("");
+
+    var baris = p.hasil.map(function(h, i){
+      var frek = d.total > 0 ? d.jumlah[i] / d.total : null;
+      return "<tr><td>" + titikWarnaHTML(h) + h.label + "</td>" +
+        "<td>" + d.jumlah[i] + "</td>" +
+        "<td>" + (frek === null ? "&ndash;" : desimal(frek, 3)) + "</td>" +
+        "<td>" + (frek === null ? "&ndash;" : desimal(frek * 100, 1) + "%") + "</td></tr>";
+    });
+    baris.push('<tr class="total"><td>Total</td><td>' + d.total + "</td><td>" +
+      (d.total > 0 ? "1,000" : "&ndash;") + "</td><td>" +
+      (d.total > 0 ? "100,0%" : "&ndash;") + "</td></tr>");
+    dom.simTabel.innerHTML = baris.join("");
+
+    if (d.total === 0){
+      dom.simWawasan.textContent = "Coba lakukan 10 kali, lalu 100 kali. Apa yang terjadi pada frekuensi relatifnya?";
+    } else if (d.total < 30){
+      dom.simWawasan.textContent = "Baru " + d.total + " percobaan, frekuensi relatif masih bisa jauh dari peluang teoretik. Tambah lagi percobaannya!";
+    } else if (d.total < 100){
+      dom.simWawasan.textContent = "Sudah " + d.total + " percobaan. Frekuensi relatif mulai mendekati peluang teoretik. Coba sampai 100 lebih.";
+    } else if (d.total < 1000){
+      dom.simWawasan.textContent = "Sudah " + d.total + " percobaan. Frekuensi relatif biasanya sudah dekat dengan peluang teoretik. Coba \u00D71000, lalu lihat garisnya pada grafik di Bagian 4!";
+    } else {
+      dom.simWawasan.textContent = "Sudah " + d.total + " percobaan. Frekuensi relatif biasanya sudah sangat dekat dengan peluang teoretik. Bandingkan pada grafik di Bagian 4!";
+    }
+
+    dom.tombolLempar.forEach(function(b){
+      b.textContent = p.kataKerja + " \u00D7" + b.getAttribute("data-lempar");
+    });
+
+    /* Keadaan kosong yang mengarahkan, tepat di atas tabel hasil. */
+    dom.simKosong.hidden = d.total > 0;
+    dom.simKosong.textContent =
+      "Tekan " + p.kataKerja + " \u00D710 untuk mulai mengumpulkan data.";
+
+    gambarPrediksi();
+    if (Object.keys(PERCOBAAN).some(function(j){
+      return keadaan.sim.data[j].total >= 100;
+    })) tandaiSelesai(3);
+  }
+
+  /* Prediksi sebelum x100: mengajak, tidak pernah memblokir. */
+  function gambarPrediksi(){
+    var p = PERCOBAAN[keadaan.sim.jenis];
+    dom.teksPrediksi.textContent =
+      "Sebelum " + p.kataKerja.toLowerCase() + " \u00D7100, hasil apa yang menurutmu " +
+      "paling sering muncul dalam 100 percobaan berikutnya? Pilih dugaanmu, " +
+      "atau langsung tekan tombol \u00D7100 bila ingin mencoba dulu.";
+    dom.pilihanPrediksi.innerHTML = p.hasil.map(function(h, i){
+      return '<button type="button" data-prediksi="' + i + '" aria-pressed="' +
+        (keadaan.prediksi[keadaan.sim.jenis] === i ? "true" : "false") + '">' +
+        titikWarnaHTML(h) + h.label + "</button>";
+    }).join("");
+    var pesan = keadaan.hasilPrediksi[keadaan.sim.jenis];
+    dom.hasilPrediksi.hidden = !pesan;
+    dom.hasilPrediksi.textContent = pesan || "";
+    gambarRefleksi();
+  }
+
+  /* Refleksi Predict-Observe-Explain: tampil setelah dugaan
+     dibandingkan dengan hasil x100. Satu pertanyaan singkat untuk
+     meluruskan anggapan bahwa hasil sebelumnya membuat hasil
+     berikutnya "pasti" muncul atau "pasti" berhenti. */
+  var REFLEKSI = {
+    dadu: {
+      konteks: "Mata 6 baru saja muncul tiga kali berturut-turut.",
+      pertanyaan: "Pada lemparan berikutnya, apa yang benar?",
+      opsi: [
+        "Mata 6 pasti muncul lagi karena sedang beruntun.",
+        "Mata 6 tidak akan muncul lagi karena sudah terlalu sering.",
+        "Peluang mata 6 tetap 1/6. Lemparan sebelumnya tidak mengubah lemparan berikutnya."
+      ]
+    },
+    koin: {
+      konteks: "Sisi Angka baru saja muncul tiga kali berturut-turut.",
+      pertanyaan: "Pada lemparan berikutnya, apa yang benar?",
+      opsi: [
+        "Sisi Angka pasti muncul lagi karena sedang beruntun.",
+        "Sisi Gambar pasti muncul karena sudah gilirannya.",
+        "Peluang sisi Angka tetap 1/2. Lemparan sebelumnya tidak mengubah lemparan berikutnya."
+      ]
+    },
+    bola: {
+      konteks: "Bola merah baru saja terambil tiga kali berturut-turut, dan setiap kali bola itu dikembalikan ke kantong.",
+      pertanyaan: "Pada pengambilan berikutnya, apa yang benar?",
+      opsi: [
+        "Bola merah pasti terambil lagi karena sedang beruntun.",
+        "Bola merah tidak akan terambil lagi karena sudah terlalu sering.",
+        "Peluang terambil bola merah tetap sama seperti semula. Pengambilan sebelumnya tidak mengubah pengambilan berikutnya."
+      ]
+    }
+  };
+  var KUNCI_REFLEKSI = 2;
+  function gambarRefleksi(){
+    var jenis = keadaan.sim.jenis;
+    if (!keadaan.hasilPrediksi[jenis]){
+      dom.refleksiPrediksi.innerHTML = "";
+      return;
+    }
+    var r = REFLEKSI[jenis];
+    var jawaban = keadaan.refleksi[jenis];
+    var terjawab = jawaban !== null;
+    var penjelasan =
+      "Setiap percobaan berdiri sendiri: hasil sebelumnya tidak membuat hasil " +
+      "berikutnya pasti muncul dan tidak pula pasti berhenti. Mengira hasil yang " +
+      "sudah sering muncul pasti berhenti, atau yang belum muncul pasti segera " +
+      "muncul, adalah anggapan keliru yang sering disebut kekeliruan penjudi. " +
+      "Karena itu dugaan kita bisa meleset, dan itu wajar.";
+    dom.refleksiPrediksi.innerHTML =
+      '<div class="refleksi"><h4>Pikirkan sebentar</h4>' +
+      "<p class=\"tanpa-margin\">" + r.konteks + " <b>" + r.pertanyaan + "</b></p>" +
+      '<div class="pilihan-refleksi" role="group" aria-label="Pilihan jawaban refleksi">' +
+      r.opsi.map(function(teks, i){
+        var kelas = "";
+        if (terjawab && i === KUNCI_REFLEKSI) kelas = "benar";
+        else if (terjawab && i === jawaban) kelas = "salah";
+        var tanda = "";
+        if (terjawab && i === KUNCI_REFLEKSI) tanda = " &#10003;";
+        else if (terjawab && i === jawaban) tanda = " &#10007;";
+        return '<button type="button" data-refleksi="' + i + '"' +
+          (kelas ? ' class="' + kelas + '"' : "") +
+          ' aria-pressed="' + (jawaban === i ? "true" : "false") + '"' +
+          (terjawab ? " disabled" : "") + ">" +
+          pembahasanHTML(teks) + tanda + "</button>";
+      }).join("") + "</div>" +
+      (terjawab
+        ? '<div class="umpan-balik ' + (jawaban === KUNCI_REFLEKSI ? "benar" : "salah") +
+          '" id="umpan-refleksi" tabindex="-1" role="status">' +
+          '<div class="judul-umpan">' +
+          (jawaban === KUNCI_REFLEKSI ? "&#10003; Tepat!" : "&#10007; Belum tepat.") +
+          "</div>" + penjelasan + "</div>"
+        : "") +
+      "</div>";
+  }
+  dom.refleksiPrediksi.addEventListener("click", function(e){
+    var tombol = e.target.closest ? e.target.closest("[data-refleksi]") : null;
+    if (!tombol || tombol.disabled) return;
+    var pilihan = Number(tombol.getAttribute("data-refleksi"));
+    if (pilihan < 0 || pilihan > 2) return;
+    keadaan.refleksi[keadaan.sim.jenis] = pilihan;
+    gambarRefleksi();
+    simpanProgres();
+    var umpan = el("umpan-refleksi");
+    if (umpan) umpan.focus({preventScroll: true});
+    umumkan(pilihan === KUNCI_REFLEKSI
+      ? "Tepat. Setiap percobaan berdiri sendiri."
+      : "Belum tepat. Setiap percobaan berdiri sendiri; hasil sebelumnya tidak mengubah hasil berikutnya.");
+  });
+  dom.pilihanPrediksi.addEventListener("click", function(e){
+    var tombol = e.target.closest ? e.target.closest("[data-prediksi]") : null;
+    if (!tombol) return;
+    var idx = Number(tombol.getAttribute("data-prediksi"));
+    keadaan.prediksi[keadaan.sim.jenis] =
+      keadaan.prediksi[keadaan.sim.jenis] === idx ? null : idx;
+    semua("[data-prediksi]", dom.pilihanPrediksi).forEach(function(b){
+      b.setAttribute("aria-pressed",
+        Number(b.getAttribute("data-prediksi")) === keadaan.prediksi[keadaan.sim.jenis]
+          ? "true" : "false");
+    });
+    simpanProgres();
+    umumkan(keadaan.prediksi[keadaan.sim.jenis] === null
+      ? "Dugaan dibatalkan."
+      : "Dugaanmu: " + PERCOBAAN[keadaan.sim.jenis].hasil[idx].label +
+        " paling sering muncul. Sekarang tekan \u00D7100 untuk membuktikannya.");
+  });
+
+  function bandingkanPrediksi(jenis, jumlahBatch){
+    var p = PERCOBAAN[jenis];
+    var terbanyak = Math.max.apply(null, jumlahBatch);
+    var pemenang = [];
+    jumlahBatch.forEach(function(n, i){ if (n === terbanyak) pemenang.push(i); });
+    var namaPemenang = pemenang.map(function(i){ return p.hasil[i].label; }).join(" dan ");
+    var dugaan = keadaan.prediksi[jenis];
+    var pesan;
+    if (dugaan === null){
+      pesan = "Kamu langsung mencoba tanpa dugaan \u2014 tidak apa-apa. Dalam 100 " +
+        p.kataRiwayat + " tadi, yang paling sering muncul adalah " + namaPemenang +
+        " (" + terbanyak + " kali). Lain kali, coba buat dugaan dulu sebelum \u00D7100.";
+    } else if (pemenang.indexOf(dugaan) >= 0){
+      pesan = "Dugaanmu tepat! Kamu menduga " + p.hasil[dugaan].label +
+        ", dan dalam 100 " + p.kataRiwayat + " tadi yang paling sering muncul memang " +
+        namaPemenang + " (" + terbanyak + " kali).";
+    } else {
+      pesan = "Dugaanmu " + p.hasil[dugaan].label + " (" + jumlahBatch[dugaan] +
+        " kali), tetapi dalam 100 " + p.kataRiwayat + " tadi yang paling sering muncul adalah " +
+        namaPemenang + " (" + terbanyak + " kali). Hasil acak memang bisa berbeda dari dugaan.";
+    }
+    keadaan.hasilPrediksi[jenis] = pesan;
+    return pesan;
+  }
+
+  var sinkronTabSimulasi = pasangTabs("sim", function(jenis){
+    keadaan.sim.jenis = jenis;
+    gambarSimulasi(false);
+    simpanProgres();
+  });
+  dom.tombolLempar.forEach(function(b){
+    b.addEventListener("click", function(){
+      var kali = Number(b.getAttribute("data-lempar"));
+      if ([1, 10, 100, 1000].indexOf(kali) < 0) return; /* hanya nilai yang dikenal */
+      var jenis = keadaan.sim.jenis;
+      var p = PERCOBAAN[jenis];
+      var d = keadaan.sim.data[jenis];
+      var jumlahBatch = p.hasil.map(function(){ return 0; });
+      var jejakBatch = "";
+      for (var i = 0; i < kali; i++){
+        var idx = acakIndeks(p.hasil);
+        d.jumlah[idx]++;
+        jumlahBatch[idx]++;
+        d.total++;
+        d.terakhir = idx;
+        d.riwayat.push(idx);
+        jejakBatch += idx;
+      }
+      d.jejak += jejakBatch;
+      /* Jaga ukuran progres tetap wajar: bila jejak sangat panjang,
+         separuh awalnya dilipat ke jumlah dasar. Garis konvergensi
+         tetap akurat, hanya mulai dari titik yang lebih akhir. */
+      if (d.jejak.length > 12000){
+        var potong = 6000;
+        for (var c = 0; c < potong; c++) d.dasarJumlah[Number(d.jejak[c])]++;
+        d.jejakMulai += potong;
+        d.jejak = d.jejak.slice(potong);
+      }
+      if (d.riwayat.length > MAKS_RIWAYAT) d.riwayat = d.riwayat.slice(-MAKS_RIWAYAT);
+      var pesanPrediksi = kali === 100 ? bandingkanPrediksi(jenis, jumlahBatch) : null;
+      gambarSimulasi(true);
+      simpanProgres();
+      umumkan("Hasil terakhir: " + p.hasil[d.terakhir].label +
+        ". Total percobaan " + d.total + "." +
+        (pesanPrediksi ? " " + pesanPrediksi : ""));
+      ujiMandiri(false);
+    });
+  });
+  el("sim-ulangi").addEventListener("click", function(){
+    keadaan.sim.data[keadaan.sim.jenis] = dataSimulasiBaru(keadaan.sim.jenis);
+    keadaan.hasilPrediksi[keadaan.sim.jenis] = null;
+    keadaan.refleksi[keadaan.sim.jenis] = null;
+    gambarSimulasi(false);
+    simpanProgres();
+    umumkan("Data simulasi " + PERCOBAAN[keadaan.sim.jenis].nama.toLowerCase() + " dikosongkan.");
+  });
+
+  /* ============================================================
+     8. Grafik empirik vs teoretik & frekuensi harapan
+     ============================================================ */
+  function gambarGrafik(){
+    var p = PERCOBAAN[keadaan.grafik.jenis];
+    var d = keadaan.sim.data[keadaan.grafik.jenis];
+
+    dom.grafikInfo.className = d.total === 0 ? "keadaan-kosong" : "";
+    dom.grafikInfo.innerHTML = d.total === 0
+      ? "Belum ada data simulasi untuk <b>" + p.nama.toLowerCase() + "</b>, jadi batang toska masih kosong. Tekan <b>" +
+        p.kataKerja + " &times;10</b> di Bagian 3 untuk mulai mengumpulkan data."
+      : "Data simulasi <b>" + p.nama.toLowerCase() + "</b> dari <b>" + d.total + " percobaan</b>.";
+
+    var maks = 0;
+    p.hasil.forEach(function(h, i){
+      var empirik = d.total > 0 ? d.jumlah[i] / d.total : 0;
+      maks = Math.max(maks, empirik, h.peluang);
+    });
+    var skala = Math.max(maks * 1.15, 0.1);
+
+    dom.grafik.innerHTML = p.hasil.map(function(h, i){
+      var empirik = d.total > 0 ? d.jumlah[i] / d.total : 0;
+      return '<div class="grup-grafik" role="img" aria-label="' + h.label +
+        ": peluang empirik " + (d.total > 0 ? desimal(empirik, 3) : "belum ada data") +
+        ", peluang teoretik " + h.pecahan + ' (' + desimal(h.peluang, 3) + ')">' +
+        '<div class="judul-hasil">' + titikWarnaHTML(h) + h.label + "</div>" +
+        '<div class="baris-batang"><span class="label-batang">Empirik</span>' +
+          '<div class="jalur"><div class="batang empirik" style="width:' + (empirik / skala * 100) + '%"></div></div>' +
+          '<span class="nilai">' + (d.total > 0 ? desimal(empirik, 3) : "&ndash;") + "</span></div>" +
+        '<div class="baris-batang"><span class="label-batang">Teoretik</span>' +
+          '<div class="jalur"><div class="batang teoretik" style="width:' + (h.peluang / skala * 100) + '%"></div></div>' +
+          '<span class="nilai">' + ekspresiHTML(h.pecahan) +
+          ' <span class="m rm">(' + desimal(h.peluang, 3) + ")</span></span></div>" +
+        "</div>";
+    }).join("");
+
+    if (d.total === 0){
+      dom.grafikWawasan.innerHTML = "Tekan <b>" + p.kataKerja +
+        " &times;10</b> di Bagian 3 untuk mulai mengumpulkan data, lalu kembali ke sini untuk membandingkan kedua batang.";
+    } else {
+      /* Kalimat penjelas dari data murid sendiri: hasil yang paling
+         sering muncul pada percobaan yang sedang ditampilkan. */
+      var idxTerbanyak = 0;
+      p.hasil.forEach(function(h, i){
+        if (d.jumlah[i] > d.jumlah[idxTerbanyak]) idxTerbanyak = i;
+      });
+      var hT = p.hasil[idxTerbanyak];
+      var empirikT = d.jumlah[idxTerbanyak] / d.total;
+      var kalimat = "Setelah <b>" + d.total + " percobaan</b>, peluang empirik <b>" +
+        hT.label.toLowerCase() + "</b> adalah <b>" + desimal(empirikT, 3) +
+        "</b>, sedangkan peluang teoretiknya " + ekspresiHTML(hT.pecahan) +
+        ' <span class="m rm">(' + desimal(hT.peluang, 3) + ")</span>. Selisih keduanya " +
+        desimal(Math.abs(empirikT - hT.peluang), 3) + ". ";
+      dom.grafikWawasan.innerHTML = kalimat + (d.total < 100
+        ? "Dengan percobaan yang masih sedikit, batang toska dan kuning mungkin masih berbeda cukup jauh. Semakin banyak percobaan, peluang empirik biasanya semakin dekat dengan peluang teoretik."
+        : "Batang toska (empirik) biasanya sudah dekat dengan batang kuning (teoretik). Inilah pola penting dalam peluang: hasil percobaan yang banyak mengikuti peluang teoretiknya.");
+    }
+
+    gambarKonvergensi();
+    gambarFrekuensiHarapan();
+  }
+
+  /* ---------- Grafik konvergensi (hukum bilangan besar) ----------
+     Garis frekuensi relatif berjalan untuk satu hasil pilihan,
+     dihitung dari jejak urutan hasil simulasi murid sendiri,
+     melawan garis mendatar peluang teoretiknya. Sumbu mendatar
+     memakai skala log supaya percobaan awal yang naik-turun dan
+     percobaan ke-1000 sama-sama terlihat. */
+  function gambarKonvergensi(){
+    var jenis = keadaan.konvergensi.jenis;
+    var p = PERCOBAAN[jenis];
+    dom.pilihanKonvergensi.innerHTML = p.hasil.map(function(h, i){
+      return '<button type="button" data-hasil-konvergensi="' + i + '" aria-pressed="' +
+        (keadaan.konvergensi.hasil[jenis] === i ? "true" : "false") + '">' +
+        titikWarnaHTML(h) + h.label + "</button>";
+    }).join("");
+    gambarKurvaKonvergensi();
+  }
+
+  function gambarKurvaKonvergensi(){
+    var jenis = keadaan.konvergensi.jenis;
+    var p = PERCOBAAN[jenis];
+    var d = keadaan.sim.data[jenis];
+    var idx = jepit(keadaan.konvergensi.hasil[jenis], 0, p.hasil.length - 1);
+    var h = p.hasil[idx];
+
+    if (d.total === 0 || d.jejak.length === 0){
+      dom.konvergensiGrafik.innerHTML =
+        '<p class="keadaan-kosong">' + (d.total === 0
+          ? "Belum ada data simulasi untuk <b>" + p.nama.toLowerCase() +
+            "</b>. Tekan <b>" + p.kataKerja + " &times;100</b> atau <b>" +
+            p.kataKerja + " &times;1000</b> di Bagian 3, lalu kembali ke sini untuk melihat garisnya."
+          : "Data simulasi <b>" + p.nama.toLowerCase() + "</b> yang tersimpan hanya " +
+            "memuat jumlah akhir (" + d.total + " percobaan), bukan urutan tiap percobaan. " +
+            "Lakukan percobaan baru di Bagian 3 dan garisnya mulai digambar dari percobaan berikutnya.") +
+        "</p>";
+      dom.konvergensiWawasan.innerHTML =
+        "Garis toska akan menunjukkan frekuensi relatif <b>" + h.label.toLowerCase() +
+        "</b> setelah tiap percobaan. Garis kuning putus-putus adalah peluang teoretiknya, " +
+        ekspresiHTML(h.pecahan) + ' <span class="m rm">(' + desimal(h.peluang, 3) + ")</span>.";
+      return;
+    }
+
+    /* Titik-titik garis: (nomor percobaan, frekuensi relatif saat itu). */
+    var titik = [];
+    var hitung = d.dasarJumlah[idx];
+    if (d.jejakMulai > 0) titik.push([d.jejakMulai, hitung / d.jejakMulai]);
+    var langkah = d.jejak.length > 600 ? Math.ceil(d.jejak.length / 600) : 1;
+    for (var i = 0; i < d.jejak.length; i++){
+      if (Number(d.jejak[i]) === idx) hitung++;
+      var n = d.jejakMulai + i + 1;
+      if ((i + 1) % langkah === 0 || i === d.jejak.length - 1){
+        titik.push([n, hitung / n]);
+      }
+    }
+    var empirikAkhir = d.jumlah[idx] / d.total;
+
+    /* Rentang sumbu tegak mengikuti data dan garis teoretik. */
+    var lo = h.peluang, hi = h.peluang;
+    titik.forEach(function(t){ lo = Math.min(lo, t[1]); hi = Math.max(hi, t[1]); });
+    var bantalan = Math.max(0.03, (hi - lo) * 0.15);
+    lo = Math.max(0, lo - bantalan);
+    hi = Math.min(1, hi + bantalan);
+    if (hi - lo < 0.12){
+      lo = Math.max(0, h.peluang - 0.06);
+      hi = Math.min(1, lo + 0.12);
+      lo = Math.max(0, hi - 0.12);
+    }
+
+    var kiri = 78, kanan = 700, atas = 34, bawah = 296;
+    var logMin = Math.log10(Math.max(1, d.jejakMulai > 0 ? d.jejakMulai : 1));
+    var logMaks = Math.log10(Math.max(d.total, 10));
+    if (logMaks - logMin < 1) logMaks = logMin + 1;
+    function x(n){ return kiri + (Math.log10(Math.max(1, n)) - logMin) / (logMaks - logMin) * (kanan - kiri); }
+    function y(v){ return bawah - (v - lo) / (hi - lo) * (bawah - atas); }
+    function angka(v){ return Math.round(v * 10) / 10; }
+
+    var s = '<svg class="svg-konvergensi" viewBox="0 0 720 368" role="img" aria-label="' +
+      "Grafik frekuensi relatif berjalan " + h.label.toLowerCase() + " dari " +
+      (d.jejakMulai > 0 ? "percobaan ke-" + d.jejakMulai : "percobaan pertama") +
+      " sampai percobaan ke-" + d.total + ". Nilai terakhir " + desimal(empirikAkhir, 3) +
+      ", peluang teoretik " + h.pecahan + " (" + desimal(h.peluang, 3) + ').">';
+
+    for (var g = 0; g <= 4; g++){
+      var nilai = lo + (hi - lo) * g / 4;
+      s += '<line class="garis-bantu" x1="' + kiri + '" y1="' + angka(y(nilai)) +
+        '" x2="' + kanan + '" y2="' + angka(y(nilai)) + '" />' +
+        '<text x="' + (kiri - 10) + '" y="' + angka(y(nilai) + 6) +
+        '" text-anchor="end">' + desimal(nilai, 2) + "</text>";
+    }
+    var tandaX = [1, 10, 100, 1000, 10000, 100000].filter(function(n){
+      return n >= Math.pow(10, logMin) && n <= d.total;
+    });
+    if (d.total >= 2 && (tandaX.length === 0 || tandaX[tandaX.length - 1] < d.total / 1.6)){
+      tandaX.push(d.total);
+    }
+    tandaX.forEach(function(n){
+      s += '<line class="garis-bantu" x1="' + angka(x(n)) + '" y1="' + atas +
+        '" x2="' + angka(x(n)) + '" y2="' + bawah + '" />' +
+        '<text x="' + angka(x(n)) + '" y="' + (bawah + 30) +
+        '" text-anchor="middle">' + n + "</text>";
+    });
+    s += '<line class="sumbu" x1="' + kiri + '" y1="' + atas + '" x2="' + kiri +
+      '" y2="' + bawah + '" />' +
+      '<line class="sumbu" x1="' + kiri + '" y1="' + bawah + '" x2="' + kanan +
+      '" y2="' + bawah + '" />' +
+      '<text class="judul-sumbu" x="' + ((kiri + kanan) / 2) + '" y="356" text-anchor="middle">' +
+      "Banyak percobaan (tiap tanda 10 kali lipat)</text>";
+
+    s += '<line class="garis-teoretik" x1="' + kiri + '" y1="' + angka(y(h.peluang)) +
+      '" x2="' + kanan + '" y2="' + angka(y(h.peluang)) + '" />' +
+      '<text class="label-teoretik" x="' + (kanan - 6) + '" y="' +
+      angka(y(h.peluang) - 12) + '" text-anchor="end">Teoretik ' +
+      h.pecahan.replace("/", "⁄") + " (" + desimal(h.peluang, 3) + ")</text>";
+
+    s += '<polyline class="garis-empirik" points="' + titik.map(function(t){
+      return angka(x(t[0])) + "," + angka(y(t[1]));
+    }).join(" ") + '" />';
+    var akhir = titik[titik.length - 1];
+    s += '<circle class="titik-akhir" cx="' + angka(x(akhir[0])) + '" cy="' +
+      angka(y(akhir[1])) + '" r="8" />' +
+      '<text class="label-empirik" x="' + (kanan - 6) + '" y="' +
+      angka(jepit(y(akhir[1]) + (akhir[1] >= h.peluang ? -16 : 30), atas + 18, bawah - 8)) +
+      '" text-anchor="end">Empirik ' + desimal(empirikAkhir, 3) + "</text></svg>";
+    dom.konvergensiGrafik.innerHTML = s;
+
+    dom.konvergensiWawasan.innerHTML =
+      "Setelah <b>" + d.total + " percobaan</b>, frekuensi relatif <b>" +
+      h.label.toLowerCase() + "</b> adalah <b>" + desimal(empirikAkhir, 3) +
+      "</b> dan peluang teoretiknya " + ekspresiHTML(h.pecahan) +
+      ' <span class="m rm">(' + desimal(h.peluang, 3) + ")</span>. Selisih keduanya " +
+      desimal(Math.abs(empirikAkhir - h.peluang), 3) + ". " +
+      (d.jejakMulai > 0
+        ? "Garis mulai digambar dari percobaan ke-" + d.jejakMulai +
+          " karena urutan percobaan sebelumnya tidak tersimpan. "
+        : "") +
+      (d.total < 100
+        ? "Garisnya masih naik-turun cukup tajam. Coba tambah sampai 100 atau 1000 percobaan di Bagian 3 dan amati garisnya menjadi lebih tenang."
+        : "Perhatikan ujung kanan garis toska: ia bergerak di sekitar garis kuning. Itulah hukum bilangan besar — semakin banyak percobaan, frekuensi relatif biasanya semakin dekat dengan peluang teoretik, walaupun tidak pernah dijanjikan tepat sama.");
+  }
+
+  var sinkronTabKonvergensi = pasangTabs("konvergensi", function(jenis){
+    keadaan.konvergensi.jenis = jenis;
+    gambarKonvergensi();
+    simpanProgres();
+  });
+  dom.pilihanKonvergensi.addEventListener("click", function(e){
+    var tombol = e.target.closest ? e.target.closest("[data-hasil-konvergensi]") : null;
+    if (!tombol) return;
+    var idx = Number(tombol.getAttribute("data-hasil-konvergensi"));
+    var jenis = keadaan.konvergensi.jenis;
+    if (idx < 0 || idx >= PERCOBAAN[jenis].hasil.length) return;
+    keadaan.konvergensi.hasil[jenis] = idx;
+    semua("[data-hasil-konvergensi]", dom.pilihanKonvergensi).forEach(function(b){
+      b.setAttribute("aria-pressed",
+        Number(b.getAttribute("data-hasil-konvergensi")) === idx ? "true" : "false");
+    });
+    gambarKurvaKonvergensi();
+    simpanProgres();
+    umumkan("Grafik konvergensi sekarang mengikuti " +
+      PERCOBAAN[jenis].hasil[idx].label.toLowerCase() + ".");
+  });
+  el("ke-simulasi-konvergensi").addEventListener("click", function(){
+    keadaan.sim.jenis = keadaan.konvergensi.jenis;
+    sinkronTabSimulasi(keadaan.sim.jenis);
+    gambarSimulasi(false);
+    tampilBagian(3, true);
+  });
+
+  /* ---------- Tantangan distribusi jumlah dua dadu ---------- */
+  var CARA_JUMLAH_DUA_DADU = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1]; /* jumlah 2..12 */
+  function gambarDuaDadu(){
+    var d = keadaan.duaDadu;
+    if (d.terakhir){
+      dom.duaDaduHasil.innerHTML =
+        '<div class="pasangan-dadu" aria-hidden="true">' +
+        daduHTML(d.terakhir[0]) + daduHTML(d.terakhir[1]) + "</div>" +
+        '<div><div class="teks">Hasil terakhir: <span class="notasi">(' +
+        d.terakhir[0] + ", " + d.terakhir[1] + ")</span>, jumlahnya <b>" +
+        (d.terakhir[0] + d.terakhir[1]) + "</b></div>" +
+        '<div class="jarak-atas-10"><span class="catatan">Total lemparan dua dadu</span><br />' +
+        '<span class="total-besar">' + d.total + "</span></div></div>";
+    } else {
+      dom.duaDaduHasil.innerHTML =
+        '<p class="keadaan-kosong">Belum ada lemparan dua dadu. Tekan <b>Lempar Dua Dadu &times;100</b> untuk mengisi histogramnya.</p>';
+    }
+    var maks = Math.max.apply(null, d.jumlah.concat([1]));
+    dom.histogramDuaDadu.innerHTML = d.jumlah.map(function(n, i){
+      var jumlah = i + 2;
+      return '<div class="kolom-histogram' + (jumlah === 7 ? " tujuh" : "") + '">' +
+        '<span class="angka-histogram">' + n + "</span>" +
+        '<div class="jalur-histogram"><div class="batang-histogram" style="height:' +
+        (n / maks * 100) + '%"></div></div>' +
+        '<span class="jumlah-histogram">' + jumlah + "</span>" +
+        '<span class="cara-histogram">' + CARA_JUMLAH_DUA_DADU[i] + " cara</span></div>";
+    }).join("");
+    dom.histogramDuaDadu.setAttribute("aria-label", d.total === 0
+      ? "Histogram jumlah mata dua dadu belum mempunyai data"
+      : "Histogram jumlah mata dua dadu dari " + d.total + " lemparan. " +
+        d.jumlah.map(function(n, i){ return "Jumlah " + (i + 2) + " muncul " + n + " kali"; }).join(". ") + ".");
+    if (d.total === 0){
+      dom.duaDaduWawasan.innerHTML =
+        "Dugaan dulu: jumlah berapa yang menurutmu akan paling sering muncul dalam 100 lemparan? " +
+        "Jumlah 7 mempunyai 6 pasangan dari 36 hasil, jadi peluang teoretiknya " +
+        pecahanHTML(6, 36) + " <span class=\"m\"><span class=\"op\">=</span></span> " +
+        pecahanHTML(1, 6) + ".";
+    } else {
+      var tujuh = d.jumlah[5];
+      dom.duaDaduWawasan.innerHTML =
+        "Setelah <b>" + d.total + " lemparan</b>, jumlah 7 muncul <b>" + tujuh +
+        " kali</b> (frekuensi relatif " + desimal(tujuh / d.total, 3) +
+        "), sedangkan peluang teoretiknya " + pecahanHTML(6, 36) +
+        ' <span class="m"><span class="op">=</span></span> ' + pecahanHTML(1, 6) +
+        ' <span class="m rm">(' + desimal(1 / 6, 3) + ")</span>. " +
+        "Batang di tengah biasanya tertinggi karena jumlah 7 mempunyai pasangan terbanyak, " +
+        "sedangkan jumlah 2 dan 12 masing-masing hanya mempunyai 1 pasangan. " +
+        "Tekan &times;100 lagi untuk melihat bentuknya semakin jelas.";
+    }
+  }
+  el("dua-dadu-lempar").addEventListener("click", function(){
+    var d = keadaan.duaDadu;
+    for (var i = 0; i < 100; i++){
+      var a = acakIndeks(PERCOBAAN.dadu.hasil) + 1;
+      var b = acakIndeks(PERCOBAAN.dadu.hasil) + 1;
+      d.jumlah[a + b - 2]++;
+      d.total++;
+      d.terakhir = [a, b];
+    }
+    gambarDuaDadu();
+    simpanProgres();
+    umumkan("Dua dadu dilempar 100 kali. Hasil terakhir (" + d.terakhir[0] + ", " +
+      d.terakhir[1] + "), jumlahnya " + (d.terakhir[0] + d.terakhir[1]) +
+      ". Total lemparan dua dadu " + d.total + ", jumlah 7 muncul " +
+      d.jumlah[5] + " kali.");
+    ujiMandiri(false);
+  });
+  el("dua-dadu-ulangi").addEventListener("click", function(){
+    keadaan.duaDadu = {
+      jumlah: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], total: 0, terakhir: null
+    };
+    gambarDuaDadu();
+    simpanProgres();
+    umumkan("Data lemparan dua dadu dikosongkan.");
+  });
+
+  function bacaBanyakPercobaan(){
+    var n = Math.floor(Number(dom.inputPercobaan.value));
+    if (!isFinite(n) || n < 1) return 1;
+    return Math.min(n, MAKS_PERCOBAAN_HARAPAN);
+  }
+  function gambarFrekuensiHarapan(){
+    var p = PERCOBAAN[keadaan.grafik.jenis];
+    var n = bacaBanyakPercobaan();
+    dom.fhJudulTabel.textContent =
+      "Frekuensi Harapan " + p.nama + " dalam " + n + " Percobaan";
+    dom.fhTabel.innerHTML = p.hasil.map(function(h){
+      return "<tr><td>" + titikWarnaHTML(h) + h.label + "</td>" +
+        "<td>" + ekspresiHTML(h.peluangTeks) + "</td>" +
+        "<td>" + ekspresiHTML(h.pecahan) +
+        ' <span class="m rm"><span class="op">&times;</span>' + n +
+        ' <span class="op">=</span></span> <b>' + bilangan(h.peluang * n) + " kali</b></td></tr>";
+    }).join("");
+  }
+
+  var sinkronTabGrafik = pasangTabs("grafik", function(jenis){
+    keadaan.grafik.jenis = jenis;
+    gambarGrafik();
+    simpanProgres();
+  });
+  /* Saat mengetik: tabel mengikuti, isi kotak tidak diganggu.
+     Saat selesai (change/blur): nilai dinormalkan ke rentang sah,
+     jadi yang tertulis selalu sama dengan yang dihitung. */
+  dom.inputPercobaan.addEventListener("input", function(){
+    gambarFrekuensiHarapan();
+    simpanProgres();
+  });
+  dom.inputPercobaan.addEventListener("change", function(){
+    dom.inputPercobaan.value = bacaBanyakPercobaan();
+    gambarFrekuensiHarapan();
+    tandaiSelesai(4);
+    simpanProgres();
+  });
+  el("ke-simulasi").addEventListener("click", function(){
+    keadaan.sim.jenis = keadaan.grafik.jenis;
+    sinkronTabSimulasi(keadaan.sim.jenis);
+    gambarSimulasi(false);
+    tampilBagian(3, true);
+  });
+
+  /* ============================================================
+     9. Kuis — soal, kunci, dan pembahasan dari KONFIGURASI_GURU.
+     Jumlah soal selalu diturunkan dari KUIS.length.
+     ============================================================ */
+  var KUIS = KONFIGURASI_GURU.kuis;
+  var HURUF = ["A", "B", "C", "D"];
+
+  function gambarSoal(fokusKeSoal){
+    var q = KUIS[keadaan.kuis.indeks];
+    keadaan.kuis.terjawab = false;
+    dom.kuisPosisi.textContent = "Soal " + (keadaan.kuis.indeks + 1) + " dari " + KUIS.length;
+    dom.kuisProgress.style.width = ((keadaan.kuis.indeks + 1) / KUIS.length * 100) + "%";
+    dom.kuisSoal.textContent = (keadaan.kuis.indeks + 1) + ". " + q.soal;
+    dom.kuisUmpan.innerHTML = "";
+    dom.kuisLanjut.classList.add("sembunyi");
+    dom.kuisOpsi.innerHTML = q.opsi.map(function(teks, i){
+      return '<button type="button" data-opsi="' + i + '">' +
+             '<span class="huruf-opsi">' + HURUF[i] + "</span><span>" + ekspresiHTML(teks) + "</span></button>";
+    }).join("");
+    gambarPanelGuru();
+    if (fokusKeSoal) dom.kuisSoal.focus({preventScroll: true});
+  }
+
+  /* Panel kunci hanya tampil pada mode guru dan hanya sebelum soal
+     dijawab; setelah dijawab, pembahasan tampil seperti biasa. */
+  function gambarPanelGuru(){
+    var q = KUIS[keadaan.kuis.indeks];
+    if (!keadaan.modeGuru || keadaan.kuis.terjawab || keadaan.kuis.selesai || !q){
+      dom.kuisPanelGuru.innerHTML = "";
+      return;
+    }
+    dom.kuisPanelGuru.innerHTML =
+      '<div class="panel-guru"><div class="judul-panel-guru">Mode guru \u2014 kunci soal ini</div>' +
+      "Kunci: <b>" + HURUF[q.kunci] + ". " + ekspresiHTML(q.opsi[q.kunci]) + "</b><br />" +
+      "<b>Pembahasan:</b> " + pembahasanHTML(q.pembahasan) + "</div>";
+  }
+
+  function jawabKuis(pilihan, dariPulihan){
+    if (keadaan.kuis.terjawab) return; /* satu soal hanya dinilai sekali */
+    var q = KUIS[keadaan.kuis.indeks];
+    if (!q || pilihan < 0 || pilihan >= q.opsi.length) return;
+    keadaan.kuis.terjawab = true;
+    var benar = pilihan === q.kunci;
+    if (benar && !dariPulihan) keadaan.kuis.skor++;
+    keadaan.kuis.jawaban[keadaan.kuis.indeks] = pilihan;
+    gambarPanelGuru();
+
+    semua("[data-opsi]", dom.kuisOpsi).forEach(function(b, i){
+      b.disabled = true;
+      if (i === q.kunci){
+        b.classList.add("benar");
+        b.insertAdjacentHTML("beforeend",
+          '<span class="tanda-opsi" aria-hidden="true">&#10003;</span>');
+      } else if (i === pilihan){
+        b.classList.add("salah");
+        b.insertAdjacentHTML("beforeend",
+          '<span class="tanda-opsi" aria-hidden="true">&#10007;</span>');
+      }
+    });
+
+    dom.kuisUmpan.innerHTML =
+      '<div class="umpan-balik ' + (benar ? "benar" : "salah") + '" role="status" aria-live="polite">' +
+      '<div class="judul-umpan">' + (benar ? "&#10003; Benar!" : "&#10007; Belum tepat.") + "</div>" +
+      (benar ? "" : "Jawaban yang benar adalah <b>" + HURUF[q.kunci] + ". " + ekspresiHTML(q.opsi[q.kunci]) + "</b>.<br />") +
+      "<b>Pembahasan:</b> " + pembahasanHTML(q.pembahasan) +
+      "</div>";
+
+    dom.kuisLanjut.textContent =
+      keadaan.kuis.indeks < KUIS.length - 1 ? "Soal Berikutnya" : "Lihat Skor Akhir";
+    dom.kuisLanjut.classList.remove("sembunyi");
+    if (!dariPulihan){
+      simpanProgres();
+      umumkan(benar ? "Benar!" : "Belum tepat. Jawaban yang benar adalah " +
+        HURUF[q.kunci] + ".");
+      dom.kuisLanjut.focus();
+      ujiMandiri(false);
+    }
+  }
+
+  function tampilHasilKuis(fokus){
+    dom.kuisKartu.classList.add("sembunyi");
+    dom.kuisHasil.classList.remove("sembunyi");
+    dom.kuisSkor.textContent = keadaan.kuis.skor + "/" + KUIS.length;
+    /* Lingkaran progres skor: keliling lingkaran r=54 adalah 339,292. */
+    var keliling = 339.292;
+    dom.kuisRing.style.strokeDashoffset =
+      String(keliling * (1 - keadaan.kuis.skor / KUIS.length));
+    dom.lingkaranSkor.setAttribute("aria-label",
+      "Skor akhir " + keadaan.kuis.skor + " dari " + KUIS.length);
+    var pesan;
+    if (keadaan.kuis.skor === KUIS.length) pesan = "Sempurna! Kamu sudah menguasai materi peluang.";
+    else if (keadaan.kuis.skor >= 3) pesan = "Bagus! Sedikit lagi menuju sempurna. Baca ulasan di bawah, ya.";
+    else pesan = "Tidak apa-apa, ini bagian dari belajar. Coba ulangi simulasi dan kuisnya sekali lagi.";
+    dom.kuisPesan.textContent =
+      pesan + " (Nilai: " + Math.round(keadaan.kuis.skor / KUIS.length * 100) + ")";
+
+    dom.kuisUlasan.innerHTML = KUIS.map(function(q, i){
+      var jawaban = keadaan.kuis.jawaban[i];
+      var benar = jawaban === q.kunci;
+      var teksJawaban = (typeof jawaban === "number" && q.opsi[jawaban])
+        ? HURUF[jawaban] + ". " + ekspresiHTML(q.opsi[jawaban]) : "&ndash;";
+      return "<li>" +
+        '<span class="tanda ' + (benar ? "benar" : "salah") + '">' +
+          (benar ? "&#10003; Benar" : "&#10007; Salah") + "</span> &middot; " +
+        "<b>Soal " + (i + 1) + ".</b> " + q.soal + "<br />" +
+        "Jawabanmu: <b>" + teksJawaban + "</b>" +
+        (benar ? "" : " &middot; Kunci: <b>" + HURUF[q.kunci] + ". " + ekspresiHTML(q.opsi[q.kunci]) + "</b>") +
+        "<br /><span class=\"catatan\">Pembahasan: " + pembahasanHTML(q.pembahasan) + "</span></li>";
+    }).join("");
+    if (fokus !== false) dom.kuisHasilJudul.focus();
+  }
+
+  dom.kuisOpsi.addEventListener("click", function(e){
+    var tombol = e.target.closest ? e.target.closest("[data-opsi]") : null;
+    if (tombol) jawabKuis(Number(tombol.getAttribute("data-opsi")));
+  });
+  dom.kuisLanjut.addEventListener("click", function(){
+    if (keadaan.kuis.indeks < KUIS.length - 1){
+      keadaan.kuis.indeks++;
+      gambarSoal(true);
+      simpanProgres();
+    } else {
+      keadaan.kuis.selesai = true;
+      tandaiSelesai(5);
+      tampilHasilKuis(true);
+      simpanProgres();
+      umumkan("Kuis selesai. Skor akhir " + keadaan.kuis.skor +
+        " dari " + KUIS.length + ".");
+    }
+  });
+  el("kuis-ulangi").addEventListener("click", function(){
+    keadaan.kuis.indeks = 0;
+    keadaan.kuis.skor = 0;
+    keadaan.kuis.jawaban = [];
+    keadaan.kuis.selesai = false;
+    dom.kuisHasil.classList.add("sembunyi");
+    dom.kuisKartu.classList.remove("sembunyi");
+    gulirKeAtas();
+    gambarSoal(true);
+    simpanProgres();
+  });
+  el("kuis-ke-simulasi").addEventListener("click", function(){
+    tampilBagian(3, true);
+  });
+
+
+  /* ============================================================
+     9b. Paket finishing: layar penuh, cetak ringkasan, dan
+     layar ringkasan akhir. Semua membaca data yang sama dari
+     "keadaan"; data yang belum dikerjakan ditandai apa adanya,
+     tidak pernah diisi angka karangan.
+     ============================================================ */
+
+  /* --- Layar penuh untuk papan interaktif --- */
+  function elemenLayarPenuh(){
+    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  }
+  function segarkanTombolLayarPenuh(){
+    var aktif = !!elemenLayarPenuh();
+    dom.tombolLayarPenuh.setAttribute("aria-pressed", aktif ? "true" : "false");
+    dom.tombolLayarPenuh.textContent = aktif ? "Keluar layar penuh" : "Layar penuh";
+  }
+  function layarPenuhGagal(){
+    var pesan = "Layar penuh tidak dapat dibuka di browser ini. " +
+      "Media tetap dapat dipakai seperti biasa; coba Mode proyektor untuk tampilan lebih besar.";
+    dom.statusProgres.textContent = pesan;
+    umumkan(pesan);
+    segarkanTombolLayarPenuh();
+  }
+  dom.tombolLayarPenuh.addEventListener("click", function(){
+    try {
+      if (elemenLayarPenuh()){
+        var keluar = document.exitFullscreen || document.webkitExitFullscreen;
+        if (!keluar){ layarPenuhGagal(); return; }
+        var hasilKeluar = keluar.call(document);
+        if (hasilKeluar && hasilKeluar.catch) hasilKeluar.catch(layarPenuhGagal);
+        return;
+      }
+      var akar = document.documentElement;
+      var minta = akar.requestFullscreen || akar.webkitRequestFullscreen;
+      if (!minta){ layarPenuhGagal(); return; }
+      var hasil = minta.call(akar);
+      if (hasil && hasil.catch) hasil.catch(layarPenuhGagal);
+    } catch (e) { layarPenuhGagal(); }
+  });
+  document.addEventListener("fullscreenchange", function(){
+    segarkanTombolLayarPenuh();
+    umumkan(elemenLayarPenuh()
+      ? "Layar penuh aktif. Tekan tombol Keluar layar penuh atau tombol Esc untuk keluar."
+      : "Keluar dari layar penuh.");
+  });
+  document.addEventListener("webkitfullscreenchange", segarkanTombolLayarPenuh);
+  segarkanTombolLayarPenuh();
+
+  /* --- Ringkasan hasil murid (dipakai layar akhir & cetak) --- */
+  function hasilTerbanyak(jenis){
+    var d = keadaan.sim.data[jenis];
+    var idx = 0;
+    d.jumlah.forEach(function(n, i){ if (n > d.jumlah[idx]) idx = i; });
+    return idx;
+  }
+  function barisRingkasanSimulasi(){
+    var baris = Object.keys(PERCOBAAN).map(function(jenis){
+      var p = PERCOBAAN[jenis];
+      var d = keadaan.sim.data[jenis];
+      if (d.total === 0){
+        return "<tr><td>" + p.nama + "</td><td colspan=\"4\">Belum dikerjakan</td></tr>";
+      }
+      var idx = hasilTerbanyak(jenis);
+      var h = p.hasil[idx];
+      return "<tr><td>" + p.nama + "</td><td>" + d.total + "</td>" +
+        "<td>" + titikWarnaHTML(h) + h.label + " (" + d.jumlah[idx] + " kali)</td>" +
+        "<td>" + desimal(d.jumlah[idx] / d.total, 3) + "</td>" +
+        "<td>" + ekspresiHTML(h.pecahan) + ' <span class="m rm">(' +
+        desimal(h.peluang, 3) + ")</span></td></tr>";
+    });
+    var dd = keadaan.duaDadu;
+    baris.push(dd.total === 0
+      ? "<tr><td>Dua dadu (jumlah mata)</td><td colspan=\"4\">Belum dikerjakan</td></tr>"
+      : "<tr><td>Dua dadu (jumlah mata)</td><td>" + dd.total + "</td>" +
+        "<td>Jumlah 7 (" + dd.jumlah[5] + " kali)</td>" +
+        "<td>" + desimal(dd.jumlah[5] / dd.total, 3) + "</td>" +
+        "<td>" + pecahanHTML(1, 6) + ' <span class="m rm">(' +
+        desimal(1 / 6, 3) + ")</span></td></tr>");
+    return baris.join("");
+  }
+  function tabelRingkasanSimulasi(){
+    return "<table><caption>Hasil Simulasi Saya</caption><thead><tr>" +
+      "<th scope=\"col\">Percobaan</th><th scope=\"col\">Total</th>" +
+      "<th scope=\"col\">Hasil Terbanyak</th>" +
+      "<th scope=\"col\">Peluang Empirik</th>" +
+      "<th scope=\"col\">Peluang Teoretik</th></tr></thead><tbody>" +
+      barisRingkasanSimulasi() + "</tbody></table>" +
+      "<p class=\"catatan\">Peluang empirik adalah frekuensi relatif dari simulasi; " +
+      "peluang teoretik dihitung dengan rumus. Semakin banyak percobaan, keduanya " +
+      "biasanya semakin dekat.</p>";
+  }
+  function teksStatusKuis(){
+    var dijawab = keadaan.kuis.jawaban.filter(function(j){
+      return typeof j === "number";
+    }).length;
+    if (keadaan.kuis.selesai){
+      return {selesai: true, dijawab: dijawab,
+        teks: "Skor " + keadaan.kuis.skor + " dari " + KUIS.length +
+          " (Nilai: " + Math.round(keadaan.kuis.skor / KUIS.length * 100) + ")"};
+    }
+    return {selesai: false, dijawab: dijawab,
+      teks: dijawab === 0 ? "Kuis belum dikerjakan."
+        : "Kuis belum selesai: " + dijawab + " dari " + KUIS.length + " soal sudah dijawab."};
+  }
+
+  function gambarRingkasanAkhir(){
+    var status = teksStatusKuis();
+    dom.ringkasanIsi.innerHTML =
+      '<div class="card tengah"><h3>Skor Kuis</h3>' +
+      (status.selesai
+        ? '<div class="skor-ringkasan">' + keadaan.kuis.skor + "/" + KUIS.length + "</div>" +
+          '<p class="pesan-skor tanpa-margin">' + status.teks + "</p>"
+        : '<p class="pesan-skor tanpa-margin">' + status.teks + "</p>" +
+          '<div class="baris-tombol tengah jarak-atas">' +
+          '<button type="button" class="btn" id="ringkasan-ke-kuis">' +
+          (status.dijawab === 0 ? "Kerjakan Kuis" : "Lanjutkan Kuis") +
+          "</button></div>") +
+      "</div>" +
+      '<div class="card">' + tabelRingkasanSimulasi() + "</div>";
+    var keKuis = el("ringkasan-ke-kuis");
+    if (keKuis) keKuis.addEventListener("click", function(){
+      tampilBagian(5, true);
+    });
+  }
+
+  /* --- Cetak ringkasan satu-dua halaman --- */
+  function tabelCetakPercobaan(jenis){
+    var p = PERCOBAAN[jenis];
+    var d = keadaan.sim.data[jenis];
+    if (d.total === 0){
+      return '<div class="blok-cetak"><h3>Simulasi ' + p.nama + "</h3>" +
+        "<p>Belum dikerjakan.</p></div>";
+    }
+    return '<div class="blok-cetak"><h3>Simulasi ' + p.nama + " — " +
+      d.total + " percobaan</h3>" +
+      "<table><thead><tr><th scope=\"col\">Hasil</th>" +
+      "<th scope=\"col\">Jumlah Kemunculan</th>" +
+      "<th scope=\"col\">Peluang Empirik (Frekuensi Relatif)</th>" +
+      "<th scope=\"col\">Peluang Teoretik</th></tr></thead><tbody>" +
+      p.hasil.map(function(h, i){
+        return "<tr><td>" + titikWarnaHTML(h) + h.label + "</td><td>" +
+          d.jumlah[i] + "</td><td>" + desimal(d.jumlah[i] / d.total, 3) +
+          " (" + desimal(d.jumlah[i] / d.total * 100, 1) + "%)</td><td>" +
+          ekspresiHTML(h.peluangTeks) + ' <span class="m rm">(' +
+          desimal(h.peluang, 3) + ")</span></td></tr>";
+      }).join("") +
+      '<tr class="total"><td>Total</td><td>' + d.total +
+      "</td><td>1,000 (100,0%)</td><td>1</td></tr>" +
+      "</tbody></table></div>";
+  }
+  function isiRingkasanCetak(){
+    var status = teksStatusKuis();
+    var tanggal = "";
+    try {
+      tanggal = new Date().toLocaleDateString("id-ID",
+        {day: "numeric", month: "long", year: "numeric"});
+    } catch (e) { tanggal = ""; }
+    var dd = keadaan.duaDadu;
+    var blokDuaDadu = '<div class="blok-cetak"><h3>Tantangan Dua Dadu</h3>' +
+      (dd.total === 0
+        ? "<p>Belum dikerjakan.</p>"
+        : "<p>Dari <b>" + dd.total + " lemparan</b> dua dadu, jumlah 7 muncul <b>" +
+          dd.jumlah[5] + " kali</b> (frekuensi relatif " +
+          desimal(dd.jumlah[5] / dd.total, 3) + "), sedangkan peluang teoretiknya " +
+          pecahanHTML(6, 36) + ' <span class="m"><span class="op">=</span></span> ' +
+          pecahanHTML(1, 6) + ' <span class="m rm">(' + desimal(1 / 6, 3) +
+          ")</span>.</p><p class=\"catatan\">Kemunculan tiap jumlah: " +
+          dd.jumlah.map(function(n, i){
+            return "jumlah " + (i + 2) + " = " + n;
+          }).join(", ") + ".</p>") + "</div>";
+    var blokKuis = '<div class="blok-cetak"><h3>Kuis</h3><p>' + status.teks + "</p>" +
+      (status.selesai
+        ? '<ul class="ulasan">' + KUIS.map(function(q, i){
+            var jawaban = keadaan.kuis.jawaban[i];
+            var benar = jawaban === q.kunci;
+            return "<li>" +
+              '<span class="tanda ' + (benar ? "benar" : "salah") + '">' +
+                (benar ? "&#10003; Benar" : "&#10007; Salah") + "</span> &middot; " +
+              "<b>Soal " + (i + 1) + ".</b> " + q.soal + "<br />" +
+              "Jawabanmu: <b>" + HURUF[jawaban] + ". " +
+              ekspresiHTML(q.opsi[jawaban]) + "</b>" +
+              (benar ? "" : " &middot; Kunci: <b>" + HURUF[q.kunci] + ". " +
+                ekspresiHTML(q.opsi[q.kunci]) + "</b>") +
+              "<br /><span class=\"catatan\">Pembahasan: " +
+              pembahasanHTML(q.pembahasan) + "</span></li>";
+          }).join("") + "</ul>"
+        : "") + "</div>";
+    dom.ringkasanCetak.innerHTML =
+      "<h2>Ringkasan Peluang — Kelas 9</h2>" +
+      '<p class="catatan">Matematika Kelas 9 &middot; Kurikulum Merdeka Fase D' +
+      (tanggal ? " &middot; Dicetak " + tanggal : "") + "</p>" +
+      '<div class="blok-cetak"><h3>Konsep Kunci</h3>' +
+      "<p>Ruang sampel (<span class=\"m\">S</span>) adalah himpunan semua hasil yang " +
+      "mungkin; kejadian (<span class=\"m\">A</span>) adalah sebagian hasil yang " +
+      "diperhatikan.</p>" +
+      "<p>Peluang teoretik <span class=\"m\">P(A)<span class=\"op\">=</span></span>" +
+      pecahanHTML("n(A)", "n(S)") +
+      " &middot; Peluang empirik = frekuensi relatif percobaan &middot; " +
+      "Frekuensi harapan <span class=\"m\"><span class=\"op\">=</span>P(A)" +
+      "<span class=\"op\">&times;</span></span> banyak percobaan.</p></div>" +
+      Object.keys(PERCOBAAN).map(tabelCetakPercobaan).join("") +
+      blokDuaDadu + blokKuis;
+  }
+  /* Tombol cetak membuka pratinjau cetak di dalam halaman: cara ini
+     bekerja di semua tempat media dibuka (termasuk file offline),
+     lalu murid/guru mencetaknya dengan Ctrl+P atau menu browser.
+     CSS @media print memastikan hanya ringkasannya yang tercetak. */
+  var asalSebelumCetak = 1;
+  function cetakRingkasan(){
+    if (keadaan.bagian !== TOTAL_BAGIAN + 2) asalSebelumCetak = keadaan.bagian;
+    tampilBagian(TOTAL_BAGIAN + 2, true);
+    umumkan("Pratinjau cetak dibuka. Tekan Ctrl+P atau gunakan menu browser untuk mencetak ringkasan ini.");
+  }
+  el("pratinjau-kembali").addEventListener("click", function(){
+    tampilBagian(asalSebelumCetak, true);
+  });
+  window.addEventListener("beforeprint", isiRingkasanCetak);
+  dom.tombolCetak.addEventListener("click", cetakRingkasan);
+  el("ringkasan-cetak-tombol").addEventListener("click", cetakRingkasan);
+  el("kuis-ke-ringkasan").addEventListener("click", function(){
+    tampilBagian(TOTAL_BAGIAN + 1, true);
+  });
+  el("ringkasan-ulangi-kuis").addEventListener("click", function(){
+    tampilBagian(5, false);
+    el("kuis-ulangi").click();
+  });
+  el("ringkasan-ke-simulasi").addEventListener("click", function(){
+    tampilBagian(3, true);
+  });
+  el("ringkasan-ke-awal").addEventListener("click", function(){
+    tampilBagian(1, true);
+  });
+
+  /* ============================================================
+     10. Pemeriksaan data + inisialisasi.
+     Hasilnya hanya ditulis ringkas ke konsol pengembang dan
+     tidak mengganggu murid. Uji ini berjalan saat file dibuka
+     dan setelah simulasi/kuis berubah, untuk menangkap data
+     yang tidak konsisten (mis. peluang tidak berjumlah 1).
+     ============================================================ */
+  function ujiMandiri(laporkan){
+    var pemeriksaan = [];
+    function cek(kondisi, pesan){ pemeriksaan.push([!!kondisi, pesan]); }
+
+    cek(KONFIGURASI_GURU.bola.every(function(b){
+      return Number.isInteger(b.jumlah) && b.jumlah > 0;
+    }), "Jumlah tiap warna bola harus bilangan bulat positif");
+
+    Object.keys(PERCOBAAN).forEach(function(jenis){
+      var p = PERCOBAAN[jenis];
+      var totalPeluang = p.hasil.reduce(function(s, h){ return s + h.peluang; }, 0);
+      cek(Math.abs(totalPeluang - 1) < 0.000000001,
+        "Peluang " + jenis + " harus berjumlah 1, sekarang " + totalPeluang);
+      var d = keadaan.sim.data[jenis];
+      var jumlahHitung = d.jumlah.reduce(function(s, n){ return s + n; }, 0);
+      cek(jumlahHitung === d.total,
+        "Total simulasi " + jenis + " (" + d.total + ") harus sama dengan jumlah kemunculan (" + jumlahHitung + ")");
+      if (d.total > 0){
+        var totalFrek = d.jumlah.reduce(function(s, n){ return s + n / d.total; }, 0);
+        cek(Math.abs(totalFrek - 1) < 0.000000001,
+          "Frekuensi relatif " + jenis + " harus berjumlah 1, sekarang " + totalFrek);
+      }
+      cek(d.terakhir === null ||
+          (d.terakhir >= 0 && d.terakhir < p.hasil.length),
+        "Hasil terakhir " + jenis + " di luar rentang");
+      cek(d.riwayat.every(function(idx){
+        return Number.isInteger(idx) && idx >= 0 && idx < p.hasil.length;
+      }), "Riwayat " + jenis + " memuat hasil yang tidak dikenal");
+      var dugaan = keadaan.prediksi[jenis];
+      cek(dugaan === null || (dugaan >= 0 && dugaan < p.hasil.length),
+        "Dugaan " + jenis + " di luar rentang");
+      cek(d.jejakMulai + d.jejak.length === d.total,
+        "Jejak " + jenis + " tidak sama panjang dengan total percobaan");
+      var hitungJejak = d.dasarJumlah.slice();
+      var jejakSah = true;
+      for (var c = 0; c < d.jejak.length; c++){
+        var digit = Number(d.jejak[c]);
+        if (!(digit >= 0 && digit < p.hasil.length)){ jejakSah = false; break; }
+        hitungJejak[digit]++;
+      }
+      cek(jejakSah && hitungJejak.every(function(n, i){ return n === d.jumlah[i]; }),
+        "Jejak " + jenis + " tidak cocok dengan jumlah kemunculan");
+      var jawabanRefleksi = keadaan.refleksi[jenis];
+      cek(jawabanRefleksi === null || (jawabanRefleksi >= 0 && jawabanRefleksi <= 2),
+        "Jawaban refleksi " + jenis + " di luar rentang");
+      var pilihanKonvergensi = keadaan.konvergensi.hasil[jenis];
+      cek(pilihanKonvergensi >= 0 && pilihanKonvergensi < p.hasil.length,
+        "Hasil pilihan konvergensi " + jenis + " di luar rentang");
+    });
+
+    cek(CARA_JUMLAH_DUA_DADU.reduce(function(s, n){ return s + n; }, 0) === 36,
+      "Banyak pasangan jumlah dua dadu harus berjumlah 36");
+    cek(CARA_JUMLAH_DUA_DADU[5] === 6,
+      "Jumlah 7 harus mempunyai 6 pasangan");
+    cek(keadaan.duaDadu.jumlah.reduce(function(s, n){ return s + n; }, 0) ===
+        keadaan.duaDadu.total,
+      "Total lemparan dua dadu tidak sama dengan jumlah histogramnya");
+    cek(typeof RS.koin.pohon === "function" &&
+        typeof RS.daduKoin.pohon === "function",
+      "Diagram pohon dua koin dan dadu-koin harus tersedia");
+
+    Object.keys(RS).forEach(function(jenis){
+      var data = RS[jenis];
+      cek(data.nS > 0, "n(S) " + jenis + " harus positif");
+      data.kejadian.forEach(function(k){
+        var nA = (typeof k.nA === "number") ? k.nA : k.anggota.length;
+        cek(nA >= 0 && nA <= data.nS,
+          "n(A) kejadian \"" + k.nama + "\" di luar rentang n(S)");
+      });
+    });
+
+    KUIS.forEach(function(q, i){
+      cek(q.opsi.length === HURUF.length,
+        "Soal " + (i + 1) + " harus mempunyai " + HURUF.length + " opsi");
+      cek(Number.isInteger(q.kunci) && q.kunci >= 0 && q.kunci < q.opsi.length,
+        "Kunci soal " + (i + 1) + " di luar rentang opsi");
+      cek(typeof q.pembahasan === "string" && q.pembahasan.length > 0,
+        "Pembahasan soal " + (i + 1) + " kosong");
+    });
+    var skorHitung = KUIS.reduce(function(s, q, i){
+      return s + (keadaan.kuis.jawaban[i] === q.kunci ? 1 : 0);
+    }, 0);
+    cek(skorHitung === keadaan.kuis.skor,
+      "Skor kuis (" + keadaan.kuis.skor + ") harus sama dengan hitungan kunci (" + skorHitung + ")");
+    cek(NAMA_BAGIAN.length - 1 === TOTAL_BAGIAN,
+      "Nama bagian tidak sama banyak dengan tombol menu");
+    cek(!!el("bagian-" + (TOTAL_BAGIAN + 1)) &&
+        !!el("bagian-" + (TOTAL_BAGIAN + 2)) && !!dom.ringkasanIsi &&
+        !!dom.ringkasanCetak,
+      "Layar ringkasan akhir, pratinjau cetak, dan ringkasan cetak harus tersedia");
+    cek(!!dom.tombolLayarPenuh && !!dom.tombolCetak,
+      "Tombol layar penuh dan cetak ringkasan harus tersedia");
+    var temaAktif = document.documentElement.getAttribute("data-tema");
+    cek(!!dom.tombolTema &&
+        (temaAktif === "gelap" || temaAktif === "terang") &&
+        (temaAktif === "gelap") === keadaan.modeGelap &&
+        dom.tombolTema.getAttribute("aria-pressed") ===
+          (keadaan.modeGelap ? "true" : "false"),
+      "Tombol mode gelap, data-tema, dan status tertekannya harus cocok");
+    var totalCaraHeatmap = 0;
+    for (var hi = 1; hi <= 6; hi++)
+      for (var hj = 1; hj <= 6; hj++)
+        totalCaraHeatmap += (6 - Math.abs(hi + hj - 7)) === CARA_JUMLAH_DUA_DADU[hi + hj - 2] ? 1 : 0;
+    cek(totalCaraHeatmap === 36,
+      "Kepekatan heatmap dua dadu harus cocok dengan banyak pasangan tiap jumlah");
+
+    var gagal = pemeriksaan.filter(function(x){ return !x[0]; });
+    gagal.forEach(function(x){
+      console.warn("[Media Peluang] Uji mandiri gagal: " + x[1]);
+    });
+    if (laporkan && gagal.length === 0){
+      console.info("[Media Peluang] Uji mandiri: " + pemeriksaan.length +
+        " pemeriksaan lulus.");
+    }
+    return gagal.length === 0;
+  }
+
+  function mulai(){
+    var dipulihkan = pulihkanProgres();
+    terapkanModeProyektor();
+    sinkronTabRS(keadaan.rs.jenis);
+    sinkronTabTampilanRS(keadaan.rs.tampilan);
+    sinkronTabSimulasi(keadaan.sim.jenis);
+    sinkronTabGrafik(keadaan.grafik.jenis);
+    sinkronTabKonvergensi(keadaan.konvergensi.jenis);
+    el("panggung-dadu").innerHTML = daduHTML(5);
+    el("panggung-koin").innerHTML = koinHTML("A") + koinHTML("G");
+    el("panggung-bola").innerHTML = KONFIGURASI_GURU.bola.map(function(b){
+      return bolaHTML(b.warna, b.singkat, b.label);
+    }).join("");
+    gambarTandaSelesai();
+    gambarRuangSampel();
+    gambarSimulasi(false);
+    gambarGrafik();
+    gambarDuaDadu();
+    gambarSoal(false);
+    if (keadaan.kuis.selesai){
+      tampilHasilKuis(false);
+    } else if (typeof keadaan.kuis.jawaban[keadaan.kuis.indeks] === "number"){
+      jawabKuis(keadaan.kuis.jawaban[keadaan.kuis.indeks], true);
+    }
+    tampilBagian(keadaan.bagian, false);
+    if (dipulihkan && penyimpananTersedia){
+      dom.statusProgres.textContent =
+        "Progres sebelumnya dipulihkan. Tersimpan otomatis di perangkat ini.";
+    }
+    ujiMandiri(true);
+  }
+  mulai();
+})();
+</script>
+</body>
+</html>
